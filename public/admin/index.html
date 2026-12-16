@@ -231,9 +231,11 @@
     <script>
         const API_URL = '/api';
         let currentPin = "";
-        window.desktopAPI.getVersion().then(version => {
-            document.getElementById('appVersion').textContent = version;
-        });
+        if (window.desktopAPI?.getVersion) {
+            window.desktopAPI.getVersion().then(version => {
+                document.getElementById('appVersion').textContent = version;
+            });
+        }
 
         // --- AUTH LOGIC ---
         function initNumpad() {
@@ -315,6 +317,11 @@
             document.getElementById('updateInfo').style.display = 'block';
             document.getElementById('updateMessage').textContent = 'Sprawdzanie dostępności aktualizacji…';
             document.getElementById('checkUpdatesButton').disabled = true;
+            if (!window.desktopAPI?.checkUpdates) {
+                document.getElementById('checkUpdatesButton').disabled = false;
+                showUpdateState({ state: 'error', message: 'Aktualizacje są dostępne po uruchomieniu aplikacji desktopowej.' });
+                return;
+            }
             const result = await window.desktopAPI.checkUpdates();
             document.getElementById('checkUpdatesButton').disabled = false;
             if (!result.success) showUpdateState({ state: 'error', message: result.message });
@@ -322,10 +329,10 @@
 
         async function downloadUpdate() {
             document.getElementById('updateMessage').textContent = 'Pobieranie aktualizacji…';
-            await window.desktopAPI.downloadUpdate();
+            if (window.desktopAPI?.downloadUpdate) await window.desktopAPI.downloadUpdate();
         }
 
-        function installUpdate() { window.desktopAPI.installUpdate(); }
+        function installUpdate() { window.desktopAPI?.installUpdate?.(); }
 
         function showUpdateState(update) {
             const info = document.getElementById('updateInfo');
@@ -343,7 +350,7 @@
             if (update.state === 'error') message.textContent = `Nie udało się sprawdzić aktualizacji: ${update.message}`;
         }
 
-        window.desktopAPI.onUpdateState(showUpdateState);
+        window.desktopAPI?.onUpdateState?.(showUpdateState);
 
         async function loadProducts() {
             const res = await fetch(`${API_URL}/products`);
