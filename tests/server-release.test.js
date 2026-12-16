@@ -1,0 +1,288 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'self-checkout-release-'));
+const port = 31473;
+process.env.APP_HOST = '127.0.0.1';
+process.env.APP_PORT = String(port);
+process.env.APP_DATA_DIR = dataDir;
+process.env.STORE_ID = 'TEST-STORE';
+
+let server;
+const baseUrl = `http://127.0.0.1:${port}`;
+
+before(async () => {
+    ({ ready: server } = require('../server'));
+    server = await server;
+});
+
+after(async () => {
+    if (server) await new Promise(resolve => server.close(resolve));
+    fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+async function request(route, { method = 'GET', body, cookie, headers = {}, redirect } = {}) {
+    const response = await fetch(`${baseUrl}${route}`, {
+        method,
+        redirect,
+        headers: {
+            ...(body instanceof FormData ? {} : body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(cookie ? { Cookie: cookie } : {}),
+            ...headers
+        },
+        body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body)
+    });
+    return response;
+}
+
+async function json(route, options) {
+    const response = await request(route, options);
+    return { response, data: await response.json() };
+}
+
+async function login(pin) {
+    const response = await request('/api/login', { method: 'POST', body: { pin } });
+    const data = await response.json();
+    return { response, data, cookie: response.headers.get('set-cookie')?.split(';')[0] };
+}
+
+test('release smoke: core server features and authorization', async () => {
+    const home = await request('/', { redirect: 'manual' });
+    assert.equal(home.status, 302);
+    assert.equal(home.headers.get('location'), '/admin');
+    const adminPage = await request('/admin');
+    assert.equal(adminPage.status, 200);
+    const adminMarkup = await adminPage.text();
+    for (const selector of ['loginOverlay', 'voiceMessagesTableBody', 'posStatusesTableBody', 'dailyReportCsv', 'settingNip']) assert.ok(adminMarkup.includes(selector), `admin UI includes ${selector}`);
+    const posPage = await request('/pos');
+    assert.equal(posPage.status, 200);
+    const posMarkup = await posPage.text();
+    for (const selector of ['updateNotice', 'updateProgressOverlay', 'prosze-zeskanowac']) assert.ok(posMarkup.includes(selector), `POS UI includes ${selector}`);
+    assert.equal((await request('/src/app.css')).status, 200);
+    assert.equal((await request('/scripts-js.js')).status, 200);
+    const posScript = await (await request('/scripts-js.js')).text();
+    for (const feature of ['minimumAge', 'buyerNip', 'activeSaleId', 'reportManagedUpdate']) assert.ok(posScript.includes(feature), `POS behavior includes ${feature}`);
+    assert.equal((await request('/api/system/status')).headers.get('x-frame-options'), 'DENY');
+
+    const blockedWrite = await json('/api/products', { method: 'POST', body: { barcode: 'X', name: 'No', price: 1, category: 'x' } });
+    assert.equal(blockedWrite.response.status, 401, 'writes require an authenticated admin');
+
+    const badLogin = await login('9999');
+    assert.equal(badLogin.response.status, 401);
+    const admin = await login('1234');
+    assert.equal(admin.response.status, 200);
+    assert.equal(admin.data.employee.role, 'admin');
+    assert.ok(admin.cookie);
+    assert.equal((await json('/api/auth/me', { cookie: admin.cookie })).data.authenticated, true);
+
+    const changed = await json('/api/auth/change-pin', {
+        method: 'POST', cookie: admin.cookie, body: { currentPin: '1234', newPin: '654321' }
+    });
+    assert.equal(changed.response.status, 200);
+    const currentAdmin = changed.response.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(currentAdmin);
+    assert.equal((await login('1234')).response.status, 401);
+    assert.equal((await login('654321')).response.status, 200);
+
+    const initialProducts = (await json('/api/products')).data;
+    assert.ok(initialProducts.some(product => product.minimumAge === 18));
+    const productSave = await json('/api/products', {
+        method: 'POST', cookie: currentAdmin,
+        body: { barcode: 'TEST-ITEM', name: 'Produkt testowy', price: 4.25, category: 'test', unit: 'szt.', minimumAge: null }
+    });
+    assert.equal(productSave.response.status, 200);
+    assert.equal((await json('/api/scan/TEST-ITEM')).data.product.name, 'Produkt testowy');
+    assert.equal((await json('/api/products', { method: 'POST', cookie: currentAdmin, body: { barcode: 'BAD!', name: '', price: -1, category: 'x' } })).response.status, 400);
+
+    const promotion = await json('/api/promotions', {
+        method: 'POST', cookie: currentAdmin,
+        body: { barcode: 'TEST-ITEM', newPrice: 3.5, cardOnly: false }
+    });
+    assert.equal(promotion.response.status, 200);
+    assert.equal((await json('/api/scan/TEST-ITEM')).data.product.promotionPrice, 3.5);
+    assert.equal((await json('/api/loyalty-cards', { method: 'POST', cookie: currentAdmin, body: { barcode: 'CARD-TEST' } })).response.status, 200);
+    assert.equal((await json('/api/scan/CARD-TEST')).data.isLoyaltyCard, true);
+
+    const settings = await json('/api/settings', { method: 'POST', cookie: currentAdmin, body: { storeName: 'Test Store', currency: 'zł' } });
+    assert.equal(settings.response.status, 200);
+    assert.equal((await json('/api/settings')).data.storeName, 'Test Store');
+
+    const employee = await json('/api/employees', {
+        method: 'POST', cookie: currentAdmin,
+        body: { id: 'TEST-CASHIER', name: 'Kasjer testowy', pin: '4321', role: 'cashier' }
+    });
+    assert.equal(employee.response.status, 200);
+    const employeeList = await json('/api/employees', { cookie: currentAdmin });
+    assert.equal(employeeList.response.status, 200);
+    assert.ok(employeeList.data.every(item => !('pin' in item) && !('pinHash' in item)));
+
+    const voiceList = await json('/api/voice-messages');
+    assert.equal(voiceList.response.status, 200);
+    assert.ok(voiceList.data.length > 0);
+    const audio = new FormData();
+    audio.append('audio', new Blob(['fake audio payload'], { type: 'audio/mpeg' }), 'voice-test.mp3');
+    assert.equal((await request('/api/voice-messages/prosze-zeskanowac', { method: 'POST', cookie: currentAdmin, body: audio })).status, 200);
+    assert.equal((await request('/api/voice-messages/prosze-zeskanowac/audio')).status, 200);
+    assert.equal((await request('/api/voice-messages/prosze-zeskanowac', { method: 'DELETE', cookie: currentAdmin })).status, 200);
+    const invalidVoice = new FormData();
+    invalidVoice.append('audio', new Blob(['not audio'], { type: 'text/plain' }), 'voice.txt');
+    assert.equal((await request('/api/voice-messages/prosze-zeskanowac', { method: 'POST', cookie: currentAdmin, body: invalidVoice })).status, 400);
+
+    const image = new FormData();
+    image.append('image', new Blob(['fake image payload'], { type: 'image/png' }), 'test.png');
+    const imageUpload = await json('/api/upload-product-image', { method: 'POST', cookie: currentAdmin, body: image });
+    assert.equal(imageUpload.response.status, 200);
+    assert.equal((await request(imageUpload.data.imagePath)).status, 200);
+
+    const banner = new FormData();
+    banner.append('banner', new Blob(['fake image payload'], { type: 'image/png' }), 'banner.png');
+    const bannerUpload = await json('/api/upload-banner', { method: 'POST', cookie: currentAdmin, body: banner });
+    assert.equal(bannerUpload.response.status, 200);
+    assert.equal((await request('/api/banners')).status, 200);
+    assert.equal((await request(`/api/banners/${bannerUpload.data.banner.id}`, { method: 'DELETE', cookie: currentAdmin })).status, 200);
+
+    const logo = new FormData();
+    logo.append('logo', new Blob(['fake image payload'], { type: 'image/svg+xml' }), 'logo.svg');
+    const logoUpload = await json('/api/upload-logo', { method: 'POST', cookie: currentAdmin, body: logo });
+    assert.equal(logoUpload.response.status, 200);
+    assert.equal((await request(logoUpload.data.logoPath)).status, 200);
+
+    const cashierLogin = await login('4321');
+    assert.equal(cashierLogin.data.employee.role, 'cashier');
+    assert.equal((await request('/api/employees', { cookie: cashierLogin.cookie })).status, 403);
+    const ageCheck = await json('/api/age-check', {
+        method: 'POST', cookie: cashierLogin.cookie, headers: { 'X-POS-ID': 'POS-01' },
+        body: { pin: '4321', barcode: '9788383800714', posId: 'POS-01' }
+    });
+    assert.equal(ageCheck.response.status, 200);
+    const crossPosAttempt = await json('/api/transaction', {
+        method: 'POST', headers: { 'X-POS-ID': 'POS-02' },
+        body: { items: [{ barcode: '9788383800714', quantity: 1, ageApprovalId: ageCheck.data.approvalId }], method: 'KARTA', buyerNip: '5260250274' }
+    });
+    assert.equal(crossPosAttempt.response.status, 403, 'age approvals are tied to the originating POS');
+
+    const transaction = await json('/api/transaction', {
+        method: 'POST', headers: { 'X-POS-ID': 'POS-01' },
+        body: {
+            items: [
+                { barcode: '9788383800714', quantity: 1, ageApprovalId: ageCheck.data.approvalId },
+                { barcode: 'TEST-ITEM', quantity: 2 }
+            ],
+            total: 0.01, method: 'KARTA', buyerNip: '5260250274', loyaltyCardCode: 'CARD-TEST', posId: 'POS-01'
+        }
+    });
+    assert.equal(transaction.response.status, 200);
+    assert.equal(transaction.data.total, 46.99, 'server recomputes the discounted amount and ignores a client total');
+    assert.equal((await json('/api/transaction', { method: 'POST', body: { items: [{ barcode: 'TEST-ITEM', quantity: 1 }], method: 'GOTÓWKA', buyerNip: '1234567890' } })).response.status, 400);
+    assert.equal((await json('/api/transaction', { method: 'POST', body: { items: [{ barcode: '9788383800714', quantity: 1 }], method: 'GOTÓWKA' } })).response.status, 403);
+
+    const manager = await json('/api/employees', {
+        method: 'POST', cookie: currentAdmin,
+        body: { id: 'TEST-MANAGER', name: 'Kierownik testowy', pin: '765432', role: 'manager' }
+    });
+    assert.equal(manager.response.status, 200);
+    const managerLogin = await login('765432');
+    assert.equal(managerLogin.data.employee.role, 'manager');
+    assert.equal((await request('/api/reports/daily', { cookie: managerLogin.cookie })).status, 200);
+    assert.equal((await request('/api/products', { method: 'POST', cookie: managerLogin.cookie, body: { barcode: 'X' } })).status, 403);
+    const daily = await json('/api/reports/daily');
+    assert.equal(daily.response.status, 401);
+    const report = await json('/api/reports/daily', { cookie: managerLogin.cookie });
+    assert.equal(report.data.storeId, 'TEST-STORE');
+    assert.ok(report.data.transactionCount >= 1);
+    assert.ok(report.data.total >= 46.99);
+    assert.ok(report.data.byPos['POS-01']);
+    assert.equal('buyerNip' in report.data, false, 'daily reports do not disclose the buyer NIP');
+    const csv = await request('/api/reports/daily?format=csv', { cookie: managerLogin.cookie });
+    assert.equal(csv.headers.get('content-type'), 'text/csv; charset=utf-8');
+    assert.match(await csv.text(), /POS-01/);
+
+    const backup = await request('/api/system/backup', { cookie: currentAdmin });
+    assert.equal(backup.status, 200);
+    assert.equal(backup.headers.get('content-type'), 'application/zip');
+    assert.equal((await backup.arrayBuffer()).byteLength > 20, true);
+
+    assert.equal((await json('/api/system/maintenance', { method: 'POST', cookie: currentAdmin, body: { active: true } })).data.maintenance, true);
+    assert.equal((await json('/api/system/status')).data.maintenance, true);
+    assert.equal((await json('/api/system/maintenance', { method: 'POST', cookie: currentAdmin, body: { active: false } })).data.maintenance, false);
+
+    await request('/api/logout', { method: 'POST', cookie: cashierLogin.cookie });
+    assert.equal((await request('/api/auth/me', { cookie: cashierLogin.cookie })).status, 401);
+    assert.equal((await request('/api/products/TEST-ITEM', { method: 'DELETE', cookie: currentAdmin })).status, 200);
+    assert.equal((await request('/api/promotions/TEST-ITEM', { method: 'DELETE', cookie: currentAdmin })).status, 200);
+    assert.equal((await request('/api/loyalty-cards/CARD-TEST', { method: 'DELETE', cookie: currentAdmin })).status, 200);
+    assert.equal((await request('/api/employees/TEST-CASHIER', { method: 'DELETE', cookie: currentAdmin })).status, 200);
+    assert.equal((await request('/api/employees/EMP001', { method: 'DELETE', cookie: currentAdmin })).status, 409, 'the last admin cannot be deactivated');
+
+    const posHeaders = posId => ({ 'X-POS-ID': posId });
+    assert.equal((await request('/api/pos/update/start', { method: 'POST', cookie: currentAdmin, body: {} })).status, 409, 'rollout requires an online POS');
+    const activeSaleId = randomUUID();
+    assert.equal((await request('/api/pos/heartbeat', { method: 'POST', headers: posHeaders('POS-01'), body: { state: 'sale-active', version: '1.0.0', saleId: activeSaleId } })).status, 200);
+    assert.equal((await request('/api/pos/heartbeat', { method: 'POST', headers: posHeaders('POS-02'), body: { state: 'ready', version: '1.0.0' } })).status, 200);
+    const startUpdate = await json('/api/pos/update/start', { method: 'POST', cookie: currentAdmin, body: {} });
+    assert.equal(startUpdate.response.status, 200);
+    assert.equal(startUpdate.data.targets.length, 2);
+    const command01 = await json('/api/pos/heartbeat', { method: 'POST', headers: posHeaders('POS-01'), body: { state: 'sale-active', saleId: activeSaleId } });
+    assert.equal(command01.data.command.id, startUpdate.data.updateId);
+    const premature = await request('/api/pos/update/progress', {
+        method: 'POST', headers: posHeaders('POS-02'), body: { updateId: startUpdate.data.updateId, state: 'downloading', progress: 10 }
+    });
+    assert.equal(premature.status, 409, 'queued POS cannot report update progress before its rollout turn');
+    const newSaleDuringUpdate = await request('/api/transaction', {
+        method: 'POST', headers: posHeaders('POS-01'),
+        body: { items: [{ barcode: '5901234567890', quantity: 1 }], method: 'GOTÓWKA', saleId: randomUUID() }
+    });
+    assert.equal(newSaleDuringUpdate.status, 409, 'new sales cannot start once rollout begins');
+    const drain = await request('/api/pos/update/progress', {
+        method: 'POST', headers: posHeaders('POS-01'), body: { updateId: startUpdate.data.updateId, state: 'draining', progress: 0 }
+    });
+    assert.equal(drain.status, 200);
+    const openSale = await json('/api/transaction', {
+        method: 'POST', headers: posHeaders('POS-01'),
+        body: { items: [{ barcode: '5901234567890', quantity: 1 }], method: 'GOTÓWKA', saleId: activeSaleId }
+    });
+    assert.equal(openSale.response.status, 200, 'the sale already active before rollout can finish');
+    assert.equal(openSale.data.total, 3.5);
+    const replaySale = await request('/api/transaction', {
+        method: 'POST', headers: posHeaders('POS-01'),
+        body: { items: [{ barcode: '5901234567890', quantity: 1 }], method: 'GOTÓWKA', saleId: activeSaleId }
+    });
+    assert.equal(replaySale.status, 409, 'a completed sale cannot be replayed during draining');
+    for (const [state, progress] of [['maintenance', 0], ['checking', 0], ['downloading', 55], ['restarting', 100]]) {
+        const progressResponse = await request('/api/pos/update/progress', {
+            method: 'POST', headers: posHeaders('POS-01'), body: { updateId: startUpdate.data.updateId, state, progress }
+        });
+        assert.equal(progressResponse.status, 200, `progress state ${state}`);
+    }
+    const nextCommand = await json('/api/pos/heartbeat', { method: 'POST', headers: posHeaders('POS-01'), body: { state: 'ready' } });
+    assert.equal(nextCommand.data.command, null);
+    const command02 = await json('/api/pos/heartbeat', { method: 'POST', headers: posHeaders('POS-02'), body: { state: 'ready' } });
+    assert.equal(command02.data.command.id, startUpdate.data.updateId);
+    const posStatus = await json('/api/pos/status', { cookie: managerLogin.cookie });
+    assert.equal(posStatus.data.terminals.length, 2);
+    assert.equal(posStatus.data.terminals.find(item => item.posId === 'POS-01').state, 'completed');
+    const finish02 = await request('/api/pos/update/progress', {
+        method: 'POST', headers: posHeaders('POS-02'), body: { updateId: startUpdate.data.updateId, state: 'not-needed', progress: 100 }
+    });
+    assert.equal(finish02.status, 200);
+
+    const failedRollout = await json('/api/pos/update/start', { method: 'POST', cookie: currentAdmin, body: { posIds: ['POS-02'] } });
+    assert.equal(failedRollout.response.status, 200);
+    assert.equal((await request('/api/pos/heartbeat', { method: 'POST', headers: posHeaders('POS-02'), body: { state: 'ready' } })).status, 200);
+    assert.equal((await request('/api/pos/update/progress', {
+        method: 'POST', headers: posHeaders('POS-02'), body: { updateId: failedRollout.data.updateId, state: 'failed', stage: 'symulowany błąd' }
+    })).status, 200);
+    assert.equal((await request('/api/transaction', {
+        method: 'POST', headers: posHeaders('POS-02'),
+        body: { items: [{ barcode: '5901234567890', quantity: 1 }], method: 'GOTÓWKA' }
+    })).status, 409, 'a POS with a failed rollout remains in service mode');
+
+    for (let attempt = 0; attempt < 8; attempt++) assert.equal((await login(`9${String(attempt).padStart(3, '0')}`)).response.status, 401);
+    assert.equal((await login('9999')).response.status, 429, 'PIN attempts are rate limited');
+
+    assert.equal((await request('/api/products', { method: 'POST', cookie: currentAdmin, body: { barcode: 'LAST', name: 'Last', price: 1, category: 'test' } })).status, 200);
+});

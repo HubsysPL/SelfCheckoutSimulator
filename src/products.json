@@ -18,6 +18,7 @@
     "barcode": "9788383800714",
     "name": "Książka \"Sinful\"",
     "price": 54.99,
+    "minimumAge": 18,
     "weight": false,
     "unit": "szt.",
     "category": "ksiazki"

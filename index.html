@@ -30,12 +30,23 @@
         </div>
     </div>
 
+    <div id="updateNotice" style="display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9997;background:#fff3cd;color:#664d03;padding:12px 20px;border-radius:8px;box-shadow:0 2px 12px #0002"></div>
+    <div id="updateProgressOverlay" style="display:none;position:fixed;inset:0;z-index:10001;background:#1f2937;color:white;align-items:center;justify-content:center;text-align:center;padding:24px">
+        <div style="width:min(560px,90vw)">
+            <h1>Aktualizacja kasy</h1>
+            <p id="updateProgressStage">Przygotowanie…</p>
+            <div style="height:24px;background:#ffffff33;border-radius:12px;overflow:hidden"><div id="posUpdateProgressBar" style="height:100%;width:0%;background:#20c997;transition:width .3s ease"></div></div>
+            <div id="posUpdateProgressLabel" style="margin-top:8px">0%</div>
+            <p id="posUpdateProgressDetail" class="mt-3">Nie wyłączaj kasy.</p>
+        </div>
+    </div>
+
     <div class="container">
         <!-- Lewa sekcja - produkty -->
         <div class="products-section">
             <div class="d-flex justify-content-between">
                 <img src="./assets/self-checkout.svg" alt="Self Checkout Simulator" class="logo" id="mainStoreLogo" width="100px" height="100px" onclick="handleLogoClick()" style="cursor: default;">
-                <div id="adminLink" style="position:absolute; top:10px; right:10px; font-size: 10px; color: #ccc; cursor: pointer;" onclick="window.location.href='http://127.0.0.1:3000/'">Panel administracyjny</div>
+                <div id="adminLink" style="position:absolute; top:10px; right:10px; font-size: 10px; color: #ccc; cursor: pointer;" onclick="window.location.href='/admin'">Panel administracyjny</div>
             </div>
 
             <!-- Banery Promocyjne -->
@@ -189,12 +200,12 @@
         </div>
     </div>
 
-    <audio id="dziekuje-zapraszam-ponownie" src="http://127.0.0.1:3000/api/voice-messages/dziekuje-zapraszam-ponownie/audio"></audio>
-    <audio id="karta-zostala-zeskanowana" src="http://127.0.0.1:3000/api/voice-messages/karta-zostala-zeskanowana/audio"></audio>
-    <audio id="nalezy-podac-ilosc" src="http://127.0.0.1:3000/api/voice-messages/nalezy-podac-ilosc/audio"></audio>
-    <audio id="poczekaj-na-pomoc" src="http://127.0.0.1:3000/api/voice-messages/poczekaj-na-pomoc/audio"></audio>
-    <audio id="prosze-zeskanowac" src="http://127.0.0.1:3000/api/voice-messages/prosze-zeskanowac/audio"></audio>
-    <audio id="wybierz-metode-platnosci" src="http://127.0.0.1:3000/api/voice-messages/wybierz-metode-platnosci/audio"></audio>
+    <audio id="dziekuje-zapraszam-ponownie" src="/api/voice-messages/dziekuje-zapraszam-ponownie/audio"></audio>
+    <audio id="karta-zostala-zeskanowana" src="/api/voice-messages/karta-zostala-zeskanowana/audio"></audio>
+    <audio id="nalezy-podac-ilosc" src="/api/voice-messages/nalezy-podac-ilosc/audio"></audio>
+    <audio id="poczekaj-na-pomoc" src="/api/voice-messages/poczekaj-na-pomoc/audio"></audio>
+    <audio id="prosze-zeskanowac" src="/api/voice-messages/prosze-zeskanowac/audio"></audio>
+    <audio id="wybierz-metode-platnosci" src="/api/voice-messages/wybierz-metode-platnosci/audio"></audio>
 
     <script src="scripts-js.js"></script>
 </body>

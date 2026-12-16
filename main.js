@@ -1,13 +1,15 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 process.env.APP_DATA_DIR = path.join(app.getPath('userData'), 'data');
+const SERVER_URL = (process.env.SERVER_URL || `http://127.0.0.1:${process.env.APP_PORT || 3000}`).replace(/\/$/, '');
+const POS_ID = (process.env.POS_ID || 'POS-01').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 32) || 'POS-01';
 const { autoUpdater } = require('electron-updater');
-require('./server');
+const localServer = process.env.SERVER_URL ? null : require('./server');
 
 let mainWindow;
 
 autoUpdater.autoDownload = false;
-autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.autoInstallOnAppQuit = false;
 
 function sendUpdateState(state, details = {}) {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -38,6 +40,7 @@ ipcMain.handle('updates:download', async () => {
 
 ipcMain.handle('updates:install', () => autoUpdater.quitAndInstall());
 ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('app:pos-id', () => POS_ID);
 
 autoUpdater.on('checking-for-update', () => sendUpdateState('checking'));
 autoUpdater.on('update-available', (info) => sendUpdateState('available', { version: info.version, notes: info.releaseNotes }));
@@ -47,6 +50,7 @@ autoUpdater.on('update-downloaded', (info) => sendUpdateState('downloaded', { ve
 autoUpdater.on('error', (error) => sendUpdateState('error', { message: error.message }));
 
 async function createWindow() {
+    if (localServer?.ready) await localServer.ready;
     mainWindow = new BrowserWindow({
         width: 1200,
         height: 800,
@@ -56,13 +60,20 @@ async function createWindow() {
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
+            sandbox: true,
             preload: path.join(__dirname, 'preload.js'),
             backgroundThrottling: false,
             offscreen: false
         }
     });
 
-    await mainWindow.loadFile('index.html');
+    await mainWindow.loadURL(`${SERVER_URL}/pos?posId=${encodeURIComponent(POS_ID)}`);
+    const trustedOrigin = new URL(SERVER_URL).origin;
+    mainWindow.webContents.on('will-navigate', (event, url) => {
+        try { if (new URL(url).origin !== trustedOrigin) event.preventDefault(); }
+        catch { event.preventDefault(); }
+    });
+    mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWindow.focus();
 }
 
@@ -74,7 +85,6 @@ ipcMain.on('quit-app', () => {
 // Zdarzenia aplikacji
 app.whenReady().then(async () => {
     await createWindow();
-    if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {});
 });
 
 app.on('window-all-closed', () => {
