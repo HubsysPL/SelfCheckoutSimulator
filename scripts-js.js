@@ -1,13 +1,34 @@
-const API_URL = 'http://127.0.0.1:3000/api';
+const API_URL = '/api';
+let POS_ID = 'POS-01';
+POS_ID = new URLSearchParams(window.location.search).get('posId') || POS_ID;
+const posIdPromise = window.desktopAPI?.getPosId?.();
+posIdPromise?.then(id => { if (!new URLSearchParams(window.location.search).has('posId') && id) POS_ID = id; }).catch(() => {});
 
 let cart = [];
+let activeSaleId = null;
 cart.hasLoyaltyCard = false;
+cart.loyaltyCardCode = null;
 cart.loyaltyCardMessage = null;
 let currentWeightProduct = null;
 let storeSettings = {};
+let posVersion = '—';
+let updateRequested = false;
+let pendingUpdateCommandId = null;
+let managedUpdateRunning = false;
+let buyerNipDraft = '';
 
 let barcodeFocusInterval;
 const barcodeInput = document.getElementById('barcodeInput');
+
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+}
+
+function createSaleId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    if (window.crypto?.getRandomValues) return Array.from(window.crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+    return `sale-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 // --- Initialization ---
 
@@ -15,6 +36,8 @@ let banners = [];
 let currentBannerIdx = 0;
 
 async function init() {
+    const versionPromise = window.desktopAPI?.getVersion?.();
+    versionPromise?.then(version => { posVersion = version; }).catch(() => {});
     await loadSettings();
     await loadBanners();
     startBarcodeFocusInterval();
@@ -23,6 +46,108 @@ async function init() {
     
     // Auto-refresh banners every 60 seconds
     setInterval(loadBanners, 60000);
+    setInterval(sendPosHeartbeat, 5000);
+    sendPosHeartbeat();
+    window.desktopAPI?.onUpdateState?.(handleManagedUpdateState);
+}
+
+async function sendPosHeartbeat() {
+    try {
+        const state = managedUpdateRunning ? 'maintenance' : (cart.length ? 'sale-active' : 'ready');
+        const response = await fetch(`${API_URL}/pos/heartbeat`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'X-POS-ID': POS_ID },
+            body: JSON.stringify({ posId: POS_ID, state, version: posVersion, saleId: cart.length ? activeSaleId : null })
+        });
+        const data = await response.json();
+        if (data.command && !pendingUpdateCommandId) await requestManagedUpdate(data.command.id);
+    } catch (error) {}
+}
+
+async function reportManagedUpdate(state, stage, progress = 0) {
+    const overlay = document.getElementById('updateProgressOverlay');
+    const percent = Math.max(0, Math.min(100, Math.round(progress)));
+    document.getElementById('updateProgressStage').textContent = stage;
+    document.getElementById('posUpdateProgressBar').style.width = `${percent}%`;
+    document.getElementById('posUpdateProgressLabel').textContent = `${percent}%`;
+    document.getElementById('posUpdateProgressDetail').textContent = state === 'failed' ? 'Poproś administratora o pomoc.' : 'Nie wyłączaj kasy.';
+    if (['maintenance', 'checking', 'downloading', 'installing', 'restarting', 'health-check'].includes(state)) overlay.style.display = 'flex';
+    try {
+        if (pendingUpdateCommandId) await fetch(`${API_URL}/pos/update/progress`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'X-POS-ID': POS_ID },
+            body: JSON.stringify({ updateId: pendingUpdateCommandId, posId: POS_ID, state, stage, progress: percent, version: posVersion })
+        });
+    } catch (error) {}
+}
+
+async function requestManagedUpdate(updateId) {
+    pendingUpdateCommandId = updateId;
+    updateRequested = true;
+    const notice = document.getElementById('updateNotice');
+    if (cart.length) {
+        notice.textContent = 'Zaplanowano aktualizację. Dokończ bieżący paragon; kasa nie rozpocznie nowej sprzedaży.';
+        notice.style.display = 'block';
+        await reportManagedUpdate('draining', 'Oczekiwanie na zakończenie sprzedaży');
+        return;
+    }
+    await beginManagedUpdate();
+}
+
+async function beginManagedUpdate() {
+    if (!pendingUpdateCommandId || managedUpdateRunning) return;
+    if (cart.length) return;
+    managedUpdateRunning = true;
+    updateRequested = true;
+    document.getElementById('updateNotice').style.display = 'none';
+    await reportManagedUpdate('maintenance', 'Kasa przechodzi w tryb serwisowy');
+    if (!window.desktopAPI?.checkUpdates || !window.desktopAPI?.downloadUpdate) {
+        await reportManagedUpdate('failed', 'Ta kasa nie obsługuje aktualizacji automatycznej');
+        return;
+    }
+    await reportManagedUpdate('checking', 'Sprawdzanie pakietu aktualizacji');
+    let check;
+    try { check = await window.desktopAPI.checkUpdates(); }
+    catch (error) {
+        await reportManagedUpdate('failed', 'Nie udało się sprawdzić aktualizacji');
+        return;
+    }
+    if (!check?.success) {
+        await reportManagedUpdate('failed', 'Nie udało się sprawdzić aktualizacji');
+        return;
+    }
+    if (!check.updateAvailable) {
+        await reportManagedUpdate('not-needed', 'Kasa ma już najnowszą wersję');
+        document.getElementById('updateProgressOverlay').style.display = 'none';
+        managedUpdateRunning = false;
+        updateRequested = false;
+        pendingUpdateCommandId = null;
+        return;
+    }
+    await reportManagedUpdate('downloading', 'Pobieranie aktualizacji', 0);
+    let result;
+    try { result = await window.desktopAPI.downloadUpdate(); }
+    catch (error) {
+        await reportManagedUpdate('failed', 'Pobieranie aktualizacji nie powiodło się');
+        return;
+    }
+    if (!result?.success) await reportManagedUpdate('failed', 'Pobieranie aktualizacji nie powiodło się');
+}
+
+async function handleManagedUpdateState(update) {
+    if (!pendingUpdateCommandId) return;
+    if (update.state === 'checking') await reportManagedUpdate('checking', 'Sprawdzanie pakietu aktualizacji');
+    if (update.state === 'downloading') await reportManagedUpdate('downloading', 'Pobieranie aktualizacji', update.percent || 0);
+    if (update.state === 'downloaded') {
+        await reportManagedUpdate('restarting', 'Pobieranie zakończone. Instalowanie i ponowne uruchamianie', 100);
+        setTimeout(() => window.desktopAPI?.installUpdate?.(), 500);
+    }
+    if (update.state === 'not-available') {
+        await reportManagedUpdate('not-needed', 'Kasa ma już najnowszą wersję');
+        document.getElementById('updateProgressOverlay').style.display = 'none';
+        managedUpdateRunning = false;
+        updateRequested = false;
+        pendingUpdateCommandId = null;
+    }
+    if (update.state === 'error') await reportManagedUpdate('failed', `Błąd aktualizacji: ${update.message || 'nieznany błąd'}`);
 }
 
 function startSystemCheck() {
@@ -63,7 +188,7 @@ function startBannerCycle() {
         const b = banners[currentBannerIdx];
         
         const tempImg = new Image();
-        tempImg.src = `http://127.0.0.1:3000${b.path}`;
+            tempImg.src = `${window.location.origin}${b.path}`;
         tempImg.onload = () => {
             bannerImg.style.opacity = 0;
             setTimeout(() => {
@@ -85,7 +210,7 @@ async function loadSettings() {
         storeSettings = await res.json();
         
         if (storeSettings.logoPath) {
-            const logoUrl = `http://127.0.0.1:3000${storeSettings.logoPath}?t=${Date.now()}`;
+            const logoUrl = `${window.location.origin}${storeSettings.logoPath}?t=${Date.now()}`;
             document.getElementById('startStoreLogo').src = logoUrl;
             document.getElementById('mainStoreLogo').src = logoUrl;
             document.getElementById('receiptStoreLogo').src = logoUrl;
@@ -93,9 +218,9 @@ async function loadSettings() {
         if (storeSettings.storeName) {
             document.getElementById('startWelcomeMessage').textContent = `Zapraszamy do ${storeSettings.storeName}`;
             document.getElementById('receiptStoreInfo').innerHTML = `
-                <p><strong>SKLEP ${storeSettings.storeName.toUpperCase()}</strong><br>
-                ${storeSettings.address || ''}<br>
-                NIP: ${storeSettings.nip || ''}</p>
+                <p><strong>SKLEP ${escapeHtml(storeSettings.storeName.toUpperCase())}</strong><br>
+                ${escapeHtml(storeSettings.address || '')}<br>
+                NIP: ${escapeHtml(storeSettings.nip || '')}</p>
             `;
         }
     } catch (err) {
@@ -106,6 +231,7 @@ async function loadSettings() {
 // --- Start Screen Logic ---
 
 function hideStartScreen() {
+    if (updateRequested) { beginManagedUpdate(); return; }
     const screen = document.getElementById('startScreen');
     if (screen) {
         screen.classList.add('hidden');
@@ -123,8 +249,11 @@ function showStartScreen() {
         void screen.offsetWidth;
         screen.classList.remove('hidden');
         cart = [];
+        activeSaleId = null;
         cart.hasLoyaltyCard = false;
+        cart.loyaltyCardCode = null;
         cart.loyaltyCardMessage = null;
+        buyerNipDraft = '';
         updateDisplay();
         document.getElementById('productsList').innerHTML = '';
         loadSettings(); 
@@ -177,6 +306,7 @@ function addToCart(product, quantity) {
         return;
     }
 
+    if (cart.length === 0) activeSaleId = createSaleId();
     const existingIndex = cart.findIndex(item => item.barcode === product.barcode);
 
     if (existingIndex > -1) {
@@ -186,7 +316,7 @@ function addToCart(product, quantity) {
             cart[existingIndex].quantity += quantity;
         }
     } else {
-        cart.push({ ...product, quantity });
+        cart.push({ ...product, quantity, ageApprovalId: null });
     }
 
     updateDisplay();
@@ -195,7 +325,9 @@ function addToCart(product, quantity) {
 
 function removeFromCart(index) {
     cart.splice(index, 1);
+    if (cart.length === 0) activeSaleId = null;
     updateDisplay();
+    if (updateRequested && cart.length === 0) beginManagedUpdate();
 }
 
 function updateDisplay() {
@@ -238,7 +370,7 @@ function updateDisplay() {
         return `
             <div class="cart-item">
                 <div class="item-info">
-                    <div class="item-name">${item.name}</div>
+                    <div class="item-name">${escapeHtml(item.name)}</div>
                     <div class="item-price">
                         ${promoActive ? 
                             `<span class="promotion-price">${price.toFixed(2)} zł</span> <span class="original-price">${item.price.toFixed(2)}</span>` : 
@@ -246,9 +378,10 @@ function updateDisplay() {
                         }
                     </div>
                     ${item.cardOnly && !cart.hasLoyaltyCard ? `<div style="color: #e31e24; font-size: 0.75rem; font-weight: bold; margin-top: 2px;">Zeskanuj kartę, aby oszczędzić!</div>` : ''}
+                    ${item.minimumAge ? `<div style="color:${item.ageApprovalId ? '#198754' : '#dc3545'};font-size:.8rem;font-weight:bold">${item.ageApprovalId ? '✓ Wiek potwierdzony' : `⚠ Wymaga potwierdzenia ${item.minimumAge}+`}</div>` : ''}
                 </div>
                 <div class="item-quantity" onclick="showQuantityModal(${index})">
-                    <span>${formattedQty} ${item.unit || 'szt'}</span>
+                    <span>${formattedQty} ${escapeHtml(item.unit || 'szt')}</span>
                 </div>
                 <div class="item-total" style="font-weight: 800; min-width: 80px; text-align: right;">${lineTotal.toFixed(2)} zł</div>
                 <button class="remove-btn" onclick="removeFromCart(${index})" style="margin-left: 10px;">✕</button>
@@ -272,6 +405,7 @@ function updateDisplay() {
 // --- Scanning ---
 
 async function scanBarcode() {
+    if (updateRequested && cart.length === 0) { beginManagedUpdate(); return; }
     const barcode = barcodeInput.value.trim();
     if (!barcode) return;
     barcodeInput.value = '';
@@ -284,6 +418,7 @@ async function scanBarcode() {
         if (data.success) {
             if (data.isLoyaltyCard) {
                 cart.hasLoyaltyCard = true;
+                cart.loyaltyCardCode = barcode;
                 cart.loyaltyCardMessage = data.message;
                 
                 try {
@@ -340,21 +475,26 @@ async function showCategory(category) {
         const list = document.getElementById('productsList');
         list.innerHTML = `
             <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; width: 100%;">
-                ${filtered.map(p => {
+                ${filtered.map((p, index) => {
                     const imgHtml = p.imagePath ? 
-                        `<img src="http://127.0.0.1:3000${p.imagePath}" class="product-image">` : 
+                        `<img src="${window.location.origin}${escapeHtml(p.imagePath)}" class="product-image">` : 
                         `<div class="product-image-placeholder">${categoryEmojis[p.category] || '📦'}</div>`;
                     
                     return `
-                        <div class="product-card" onclick='addToCart(${JSON.stringify(p).replace(/'/g, "&apos;")}, 1)'>
+                        <div class="product-card" data-product-index="${index}">
                             ${imgHtml}
-                            <div class="product-name">${p.name}</div>
-                            <div class="product-price">${p.price.toFixed(2)} zł</div>
+                            <div class="product-name">${escapeHtml(p.name)}</div>
+                            <div class="product-price">${Number(p.price).toFixed(2)} zł</div>
                         </div>
                     `;
                 }).join('')}
             </div>
         `;
+        list.onclick = event => {
+            const card = event.target.closest('[data-product-index]');
+            const product = card && filtered[Number(card.dataset.productIndex)];
+            if (product) addToCart(product, 1);
+        };
     } catch (e) {
         showAlert('Błąd kategorii', 'error');
     }
@@ -412,6 +552,8 @@ function confirmQuantity() {
 
 function showPaymentModal() {
     if (cart.length === 0) return showAlert('Koszyk jest pusty', 'error');
+    const pendingAgeCheck = cart.find(item => item.minimumAge && !item.ageApprovalId);
+    if (pendingAgeCheck) return showAgeVerification(pendingAgeCheck);
     playAudio('wybierz-metode-platnosci');
     
     let total = 0;
@@ -425,6 +567,9 @@ function showPaymentModal() {
         <div class="payment-modal-content" style="max-width: 600px;">
             <h2 style="margin-bottom: 10px;">Wybierz metodę płatności</h2>
             <div class="total-amount" style="margin: 10px 0 30px 0; font-size: 3rem; color: #28a745; font-weight: 800;">${total.toFixed(2)} zł</div>
+
+            <label style="display:block;text-align:left;margin:0 0 8px"><input type="checkbox" id="buyerNipEnabled" onchange="toggleBuyerNip()"> Dodaj NIP nabywcy</label>
+            <input id="buyerNipInput" type="text" inputmode="numeric" maxlength="10" placeholder="10 cyfr NIP" oninput="buyerNipDraft=this.value" style="display:none;width:100%;padding:12px;margin-bottom:16px;border:1px solid #ccc;border-radius:8px">
             
             <div class="payment-methods">
                 <button class="payment-btn cash" onclick="processPayment('GOTÓWKA')">
@@ -444,10 +589,67 @@ function showPaymentModal() {
     modal.classList.add('show');
 }
 
+function showAgeVerification(item) {
+    const modal = document.getElementById('paymentModal');
+    modal.innerHTML = `
+        <div class="payment-modal-content" style="max-width:560px">
+            <h2>Potwierdzenie wieku ${item.minimumAge}+</h2>
+            <p>Pracownik sklepu: sprawdź wiek klienta i wpisz własny PIN.</p>
+            <div style="font-size:1.2rem;font-weight:bold;margin:20px 0">${escapeHtml(item.name)}</div>
+            <label for="ageCheckPin">PIN pracownika</label>
+            <input id="ageCheckPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" style="width:100%;padding:14px;font-size:1.4rem;text-align:center;letter-spacing:8px">
+            <div id="ageCheckError" style="color:#dc3545;margin-top:8px"></div>
+            <button class="modal-btn confirm" onclick="confirmAgeCheck('${item.barcode}')" style="width:100%;margin-top:16px">Potwierdź wiek</button>
+            <button class="modal-btn cancel" onclick="closePaymentModal()" style="width:100%;margin-top:8px">Anuluj płatność</button>
+        </div>`;
+    modal.classList.add('show');
+    document.getElementById('ageCheckPin').focus();
+}
+
+async function confirmAgeCheck(barcode) {
+    const pinInput = document.getElementById('ageCheckPin');
+    const errorEl = document.getElementById('ageCheckError');
+    try {
+        const response = await fetch(`${API_URL}/age-check`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'X-POS-ID': POS_ID },
+            body: JSON.stringify({ pin: pinInput.value, barcode, posId: POS_ID })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) { errorEl.textContent = result.message || 'Nie udało się potwierdzić wieku.'; pinInput.value = ''; pinInput.focus(); return; }
+        const item = cart.find(entry => entry.barcode === barcode && entry.minimumAge && !entry.ageApprovalId);
+        if (item) item.ageApprovalId = result.approvalId;
+        updateDisplay();
+        showPaymentModal();
+    } catch (error) { errorEl.textContent = 'Brak połączenia z serwerem sklepu.'; }
+}
+
+function toggleBuyerNip() {
+    const input = document.getElementById('buyerNipInput');
+    input.style.display = document.getElementById('buyerNipEnabled').checked ? 'block' : 'none';
+    if (input.style.display === 'none') buyerNipDraft = '';
+    if (input.style.display === 'block') input.focus();
+}
+
+function isValidPolishNip(value) {
+    const nip = String(value || '').replace(/[\s-]/g, '');
+    if (!/^\d{10}$/.test(nip)) return false;
+    const weights = [6, 5, 7, 2, 3, 4, 5, 6, 7];
+    const checksum = weights.reduce((sum, weight, index) => sum + weight * Number(nip[index]), 0) % 11;
+    return checksum !== 10 && checksum === Number(nip[9]);
+}
+
 function closePaymentModal() { document.getElementById('paymentModal').classList.remove('show'); }
 
 async function processPayment(method) {
     showLoading('paymentLoading', true);
+
+    const nipInput = document.getElementById('buyerNipInput');
+    const buyerNip = nipInput ? (document.getElementById('buyerNipEnabled')?.checked ? nipInput.value.trim() : '') : buyerNipDraft.trim();
+    if (buyerNip && !isValidPolishNip(buyerNip)) {
+        showLoading('paymentLoading', false);
+        showAlert('Sprawdź numer NIP (wymagane 10 cyfr)', 'error');
+        return;
+    }
     
     let total = 0;
     const items = cart.map(item => {
@@ -458,17 +660,24 @@ async function processPayment(method) {
     });
 
     try {
-        await fetch(`${API_URL}/transaction`, {
+        const response = await fetch(`${API_URL}/transaction`, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ items, total, method, date: new Date().toISOString() })
+            headers: {'Content-Type': 'application/json', 'X-POS-ID': POS_ID},
+            body: JSON.stringify({ items, total, method, buyerNip, loyaltyCardCode: cart.loyaltyCardCode, posId: POS_ID, saleId: activeSaleId, date: new Date().toISOString() })
         });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message || 'Nie udało się zapisać transakcji.');
+        total = result.total;
+        for (const soldItem of result.items || []) {
+            const cartItem = cart.find(item => item.barcode === soldItem.barcode);
+            if (cartItem) cartItem.finalPrice = soldItem.unitPrice;
+        }
         
         await new Promise(r => setTimeout(r, 1000));
         closePaymentModal();
-        showReceipt(total, method);
+        showReceipt(total, method, buyerNip);
     } catch (e) {
-        showAlert('Błąd płatności', 'error');
+        showAlert(e.message || 'Błąd płatności', 'error');
     } finally {
         showLoading('paymentLoading', false);
     }
@@ -500,18 +709,20 @@ function confirmBlik() {
     else showAlert('Wpisz 6 cyfr', 'error');
 }
 
-function showReceipt(total, method) {
+function showReceipt(total, method, buyerNip = '') {
     const dateEl = document.getElementById('receiptDate');
     dateEl.textContent = new Date().toLocaleString();
     
     const content = document.getElementById('receiptContent');
     content.innerHTML = cart.map(item => {
         const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
-        const price = promoActive ? item.promotionPrice : item.price;
+        const price = Number.isFinite(item.finalPrice) ? item.finalPrice : (promoActive ? item.promotionPrice : item.price);
+        const quantity = item.weight ? item.quantity.toFixed(3) : item.quantity;
+        const unit = item.unit || (item.weight ? 'kg' : 'szt.');
         return `
             <div class="receipt-item" style="display:flex; justify-content:space-between; font-family:monospace; font-size:0.9em;">
-                <span>${item.name.substring(0,20)}</span>
-                <span>${item.quantity.toFixed(item.weight ? 3 : 0)} x ${price.toFixed(2)}</span>
+                <span>${escapeHtml(item.name.substring(0,20))}</span>
+                <span>${quantity} ${escapeHtml(unit)} × ${price.toFixed(2)} zł</span>
             </div>
         `;
     }).join('') + `
@@ -519,6 +730,7 @@ function showReceipt(total, method) {
             <span>SUMA:</span>
             <span>${total.toFixed(2)} zł</span>
         </div>
+        ${buyerNip ? `<div style="margin-top:5px;font-size:.85em">NIP nabywcy: ${buyerNip}</div>` : ''}
         <div style="margin-top:5px; font-size:0.8em; text-align:right;">Metoda: ${method}</div>
     `;
     
@@ -529,6 +741,7 @@ function showReceipt(total, method) {
 function closeReceiptModal() {
     document.getElementById('receiptModal').classList.remove('show');
     showStartScreen();
+    if (updateRequested) beginManagedUpdate();
 }
 
 // --- Events ---

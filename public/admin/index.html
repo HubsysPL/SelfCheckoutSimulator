@@ -30,7 +30,7 @@
             <div class="numpad-grid" id="loginNumpad">
                 <!-- JS handles this -->
             </div>
-            <button class="btn btn-link mt-3" onclick="window.location.href='http://127.0.0.1:3000'">Anuluj</button>
+            <button class="btn btn-link mt-3" onclick="window.location.href='/pos'">Anuluj</button>
         </div>
     </div>
 
@@ -41,48 +41,52 @@
                 <p class="text-muted">Zalogowano jako: <span id="userName">---</span></p>
             </div>
             <div class="btn-group">
-                <a href="http://127.0.0.1:3000/" class="btn btn-outline-secondary">Powrót do kasy</a>
+                <a href="/pos" class="btn btn-outline-secondary">Powrót do kasy</a>
                 <button class="btn btn-danger" onclick="logout()">Wyloguj</button>
             </div>
         </div>
         
         <ul class="nav nav-tabs" id="adminTabs" role="tablist">
-            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#products">Produkty</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#promotions">Promocje</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#banners">Banery</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cards">Karty</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees">Pracownicy</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#products">Produkty</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#promotions">Promocje</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#banners">Banery</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cards">Karty</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#voiceMessages">Komunikaty głosowe</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees">Pracownicy</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
             <li class="nav-item"><button class="nav-link text-primary fw-bold" data-bs-toggle="tab" data-bs-target="#system">⚙️ System</button></li>
         </ul>
 
         <div class="tab-content">
             <!-- Produkty -->
-            <div class="tab-pane fade show active" id="products">
+            <div class="tab-pane fade show active" id="products" data-role-admin>
                 <div class="d-flex justify-content-between mb-3">
                     <h3>Produkty</h3>
                     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addProductModal">Dodaj Produkt</button>
                 </div>
                 <table class="table table-hover">
-                    <thead><tr><th>Kod</th><th>Nazwa</th><th>Cena</th><th>Kategoria</th><th>Akcje</th></tr></thead>
+                    <thead><tr><th>Kod</th><th>Nazwa</th><th>Cena</th><th>Kategoria</th><th>Wiek</th><th>Akcje</th></tr></thead>
                     <tbody id="productsTableBody"></tbody>
                 </table>
             </div>
 
             <!-- Banery -->
-            <div class="tab-pane fade" id="banners">
-                <div class="d-flex justify-content-between mb-3">
+            <div class="tab-pane fade" id="banners" data-role-admin>
+                <div class="mb-3">
                     <h3>Banery Promocyjne</h3>
-                    <div class="input-group w-50">
-                        <input type="file" id="bannerUpload" class="form-control" accept="image/*">
+                    <p class="text-muted mb-2">Zalecany rozmiar: <strong>1200 × 180 px</strong> (proporcje 20:3). Baner jest wyświetlany na pełną szerokość kasy i przycinany do wysokości 180 px.</p>
+                    <p class="text-muted mb-2">Formaty: PNG, JPG lub WebP. Maksymalny rozmiar pliku: 5 MB.</p>
+                    <div class="input-group">
+                        <input type="file" id="bannerUpload" class="form-control" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" aria-describedby="bannerUploadStatus">
                         <button class="btn btn-success" onclick="uploadBanner()">Wgraj Baner</button>
                     </div>
+                    <div id="bannerUploadStatus" class="form-text" role="status"></div>
                 </div>
                 <div id="bannersList" class="row"></div>
             </div>
 
             <!-- Promocje -->
-            <div class="tab-pane fade" id="promotions">
+            <div class="tab-pane fade" id="promotions" data-role-admin>
                 <div class="d-flex justify-content-between mb-3">
                     <h3>Promocje</h3>
                     <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addPromoModal">Dodaj Promocję</button>
@@ -91,7 +95,7 @@
             </div>
 
             <!-- Karty Lojalnościowe -->
-            <div class="tab-pane fade" id="cards">
+            <div class="tab-pane fade" id="cards" data-role-admin>
                 <div class="d-flex justify-content-between mb-3">
                     <h3>Karty</h3>
                     <div class="input-group w-25">
@@ -102,15 +106,66 @@
                 <table class="table"><tbody id="cardsTableBody"></tbody></table>
             </div>
 
+            <div class="tab-pane fade" id="voiceMessages" data-role-admin>
+                <div class="mb-3">
+                    <h3>Komunikaty głosowe</h3>
+                    <p class="text-muted mb-0">Odsłuchaj komunikat, wgraj własne nagranie lub przywróć wersję domyślną. Obsługiwane formaty: MP3, WAV, OGG i M4A (maks. 10 MB).</p>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead><tr><th>Komunikat</th><th>Status</th><th>Odsłuch</th><th>Własne nagranie</th><th>Akcje</th></tr></thead>
+                        <tbody id="voiceMessagesTableBody"></tbody>
+                    </table>
+                </div>
+                <div id="voiceMessageStatus" class="small" role="status"></div>
+            </div>
+
             <!-- Pracownicy -->
-            <div class="tab-pane fade" id="employees">
+            <div class="tab-pane fade" id="employees" data-role-admin>
                 <h3>Pracownicy</h3>
-                <button class="btn btn-primary mb-3" onclick="showAddEmployeeModal()">Dodaj Pracownika</button>
-                <table class="table"><tbody id="employeesTableBody"></tbody></table>
+                <button class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">Dodaj Pracownika</button>
+                <table class="table"><thead><tr><th>ID</th><th>Imię</th><th>Rola</th><th>Status</th><th>Akcje</th></tr></thead><tbody id="employeesTableBody"></tbody></table>
+            </div>
+
+            <div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-labelledby="addEmployeeModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <form id="addEmployeeForm">
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="addEmployeeModalLabel">Dodaj pracownika</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zamknij"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="mb-3">
+                                    <label for="newEmployeeName" class="form-label">Imię i nazwisko</label>
+                                    <input id="newEmployeeName" name="name" class="form-control" maxlength="100" required autocomplete="name">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="newEmployeeRole" class="form-label">Rola</label>
+                                    <select id="newEmployeeRole" name="role" class="form-select" required>
+                                        <option value="cashier">Kasjer</option>
+                                        <option value="manager">Kierownik</option>
+                                        <option value="admin">Administrator</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="newEmployeePin" class="form-label">PIN</label>
+                                    <input id="newEmployeePin" name="pin" class="form-control" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required autocomplete="new-password">
+                                    <div id="newEmployeePinHelp" class="form-text">Kasjer: 4–8 cyfr.</div>
+                                </div>
+                                <div id="addEmployeeError" class="alert alert-danger d-none" role="alert"></div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Anuluj</button>
+                                <button id="saveEmployeeButton" type="submit" class="btn btn-primary">Dodaj pracownika</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             </div>
 
             <!-- Ustawienia -->
-            <div class="tab-pane fade" id="settings">
+            <div class="tab-pane fade" id="settings" data-role-admin>
                 <div class="row">
                     <div class="col-md-8">
                         <div class="card p-4">
@@ -165,25 +220,44 @@
                 <div class="row">
                     <div class="col-md-6">
                         <div class="card mb-3">
+                            <div class="card-header d-flex justify-content-between align-items-center"><span>Stan kas POS</span><button class="btn btn-sm btn-outline-secondary" onclick="loadPosStatuses()">Odśwież</button></div>
+                            <div class="card-body">
+                                <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Kasa</th><th>Wersja</th><th>Stan / etap</th><th>Postęp</th><th>Kontakt</th></tr></thead><tbody id="posStatusesTableBody"><tr><td colspan="5" class="text-muted">Brak danych</td></tr></tbody></table></div>
+                                <button data-role-admin class="btn btn-warning w-100" onclick="startPosUpdate()">Aktualizuj kasy online</button>
+                            </div>
+                        </div>
+                        <div class="card mb-3" data-role-manager>
+                            <div class="card-header">Raport dobowy</div>
+                            <div class="card-body">
+                                <div class="input-group mb-2"><input type="date" id="dailyReportDate" class="form-control"><button class="btn btn-outline-primary" onclick="loadDailyReport()">Pokaż</button></div>
+                                <div id="dailyReportSummary" class="small"></div>
+                                <a id="dailyReportCsv" class="btn btn-outline-secondary btn-sm mt-2" href="#" style="display:none">Pobierz CSV</a>
+                            </div>
+                        </div>
+                        <div class="card mb-3" data-role-manager>
+                            <div class="card-header">Bezpieczeństwo konta</div>
+                            <div class="card-body"><button class="btn btn-outline-primary w-100" onclick="changeMyPin()">Zmień mój PIN</button></div>
+                        </div>
+                        <div class="card mb-3">
                             <div class="card-header bg-dark text-white">Status Systemu</div>
                             <div class="card-body">
                                 <p>Wersja: <strong id="sysVersion">--</strong></p>
                                 <p>Status: <span id="sysStatus" class="badge bg-success">Online</span></p>
                                 <hr>
-                                <button class="btn btn-warning w-100" id="btnMaintenance" onclick="toggleMaintenance()">Włącz Tryb Serwisowy</button>
+                                <button data-role-admin class="btn btn-warning w-100" id="btnMaintenance" onclick="toggleMaintenance()">Włącz Tryb Serwisowy</button>
                                 <small class="text-muted">Blokuje kasę przed klientami (np. na czas inwentaryzacji).</small>
                             </div>
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <div class="card mb-3">
+                        <div class="card mb-3" data-role-admin>
                             <div class="card-header">Kopia Zapasowa</div>
                             <div class="card-body">
                                 <p>Pobierz wszystkie dane (JSON) jako plik ZIP.</p>
                                 <a href="/api/system/backup" class="btn btn-primary w-100">Pobierz Backup</a>
                             </div>
                         </div>
-                        <div class="card">
+                        <div class="card" data-role-admin>
                             <div class="card-header">Aktualizacja</div>
                             <div class="card-body">
                 <p id="updateStatus" class="mb-2">Wersja aplikacji: <span id="appVersion">—</span></p>
@@ -217,6 +291,7 @@
                             <div class="col-md-6">
                                 <label class="form-label">Kategoria</label><input type="text" class="form-control mb-2" name="category" list="categorySuggestions" required><datalist id="categorySuggestions"></datalist>
                                 <label class="form-label">Jednostka</label><select class="form-select mb-2" name="unit"><option value="szt.">szt.</option><option value="kg">kg</option></select>
+                                <label class="form-label">Ograniczenie wieku</label><select class="form-select mb-2" name="minimumAge"><option value="">Bez ograniczenia wieku</option><option value="18">Wymagaj 18+</option></select>
                                 <label class="form-label">Zdjęcie</label><input type="file" class="form-control" id="productImageInput">
                             </div>
                         </div>
@@ -231,6 +306,8 @@
     <script>
         const API_URL = '/api';
         let currentPin = "";
+        let currentAdminRole = 'admin';
+        function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[character]); }
         if (window.desktopAPI?.getVersion) {
             window.desktopAPI.getVersion().then(version => {
                 document.getElementById('appVersion').textContent = version;
@@ -260,10 +337,17 @@
                 });
                 if(res.ok) {
                     const data = await res.json();
+                    if (!['admin', 'manager'].includes(data.employee?.role)) {
+                        await fetch(`${API_URL}/logout`, { method: 'POST' });
+                        alert('Ten panel jest dostępny dla kierownika lub administratora.');
+                        clearPin();
+                        return;
+                    }
                     document.getElementById('loginOverlay').style.display = 'none';
                     document.getElementById('adminContent').style.display = 'block';
-                    document.getElementById('userName').textContent = data.name;
-                    sessionStorage.setItem('adminToken', 'active');
+                    document.getElementById('userName').textContent = data.employee.name;
+                    currentAdminRole = data.employee.role;
+                    initializeRoleView(currentAdminRole);
                     loadAll();
                 } else {
                     alert("Błędny PIN!");
@@ -272,17 +356,28 @@
             } catch(e) { alert("Błąd połączenia!"); }
         }
 
-        function logout() { sessionStorage.clear(); location.reload(); }
+        async function logout() { await fetch(`${API_URL}/logout`, { method: 'POST' }); location.reload(); }
 
         // --- DATA LOADERS ---
         async function loadAll() {
-            loadProducts();
-            loadEmployees();
-            loadSettings();
-            loadPromotions();
-            loadLoyaltyCards();
-            loadBanners();
+            if (currentAdminRole === 'admin') {
+                loadProducts();
+                loadEmployees();
+                loadSettings();
+                loadPromotions();
+                loadLoyaltyCards();
+                loadVoiceMessages();
+                loadBanners();
+            }
             checkSystemStatus();
+            loadPosStatuses();
+            if (!window.posStatusInterval) window.posStatusInterval = setInterval(loadPosStatuses, 5000);
+            document.getElementById('dailyReportDate').value = new Date().toISOString().slice(0, 10);
+        }
+
+        function initializeRoleView(role) {
+            document.querySelectorAll('[data-role-admin]').forEach(element => { element.style.display = role === 'admin' ? '' : 'none'; });
+            if (role === 'manager') bootstrap.Tab.getOrCreateInstance(document.querySelector('[data-bs-target="#system"]')).show();
         }
 
         async function checkSystemStatus() {
@@ -301,6 +396,47 @@
                 document.getElementById('sysStatus').textContent = "Online";
                 document.getElementById('sysStatus').className = "badge bg-success";
             }
+        }
+
+        async function loadPosStatuses() {
+            const response = await fetch(`${API_URL}/pos/status`);
+            if (!response.ok) return;
+            const data = await response.json();
+            const terminals = data.terminals || [];
+            document.getElementById('posStatusesTableBody').innerHTML = terminals.length ? terminals.map(pos => `
+                <tr><td>${escapeHtml(pos.posId)}</td><td>${escapeHtml(pos.version)}</td><td><span class="badge ${pos.online ? 'bg-success' : 'bg-secondary'}">${pos.online ? 'Online' : 'Offline'}</span><div>${escapeHtml(pos.stage || pos.state)}</div></td><td><div class="progress" role="progressbar" aria-label="Postęp aktualizacji ${escapeHtml(pos.posId)}"><div class="progress-bar ${pos.state === 'failed' ? 'bg-danger' : ''}" style="width:${Math.max(0,Math.min(100,pos.progress||0))}%">${Math.max(0,Math.min(100,pos.progress||0))}%</div></div></td><td>${new Date(pos.lastSeen).toLocaleTimeString()}</td></tr>`).join('') : '<tr><td colspan="5" class="text-muted">Kasy nie zgłosiły jeszcze statusu.</td></tr>';
+        }
+
+        async function startPosUpdate() {
+            if (!confirm('Rozpocząć aktualizację kas online? Kasa dokończy aktywną sprzedaż przed przejściem w tryb serwisowy.')) return;
+            const response = await fetch(`${API_URL}/pos/update/start`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
+            const result = await response.json();
+            if (!response.ok) return alert(result.message || 'Nie udało się rozpocząć aktualizacji.');
+            alert(`Wysłano polecenie aktualizacji do ${result.targets.length} kas.`);
+            loadPosStatuses();
+        }
+
+        async function loadDailyReport() {
+            const date = document.getElementById('dailyReportDate').value;
+            const response = await fetch(`${API_URL}/reports/daily?date=${encodeURIComponent(date)}`);
+            const result = await response.json();
+            if (!response.ok) return alert(result.message || 'Nie udało się pobrać raportu.');
+            const methods = Object.entries(result.byMethod || {}).map(([method, totals]) => `${escapeHtml(method)}: ${totals.count} · ${Number(totals.total).toFixed(2)} zł`).join('<br>');
+            const terminals = Object.entries(result.byPos || {}).map(([posId, totals]) => `${escapeHtml(posId)}: ${totals.count} · ${Number(totals.total).toFixed(2)} zł`).join('<br>');
+            document.getElementById('dailyReportSummary').innerHTML = `<strong>${result.transactionCount}</strong> transakcji · <strong>${Number(result.total).toFixed(2)} zł</strong><br>Potwierdzenia wieku: ${result.ageApprovalCount}<br><strong>Metody płatności</strong><br>${methods || 'Brak transakcji'}<br><strong class="d-block mt-2">Kasy</strong>${terminals || 'Brak transakcji'}`;
+            const csv = document.getElementById('dailyReportCsv');
+            csv.href = `${API_URL}/reports/daily?date=${encodeURIComponent(date)}&format=csv`;
+            csv.style.display = 'inline-block';
+        }
+
+        async function changeMyPin() {
+            const currentPin = prompt('Obecny PIN:');
+            if (currentPin === null) return;
+            const newPin = prompt('Nowy PIN (4–8 cyfr):');
+            if (newPin === null) return;
+            const response = await fetch(`${API_URL}/auth/change-pin`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({currentPin, newPin}) });
+            const result = await response.json();
+            alert(response.ok ? 'PIN został zmieniony.' : (result.message || 'Nie udało się zmienić PIN-u.'));
         }
 
         async function toggleMaintenance() {
@@ -356,10 +492,11 @@
             const res = await fetch(`${API_URL}/products`);
             const data = await res.json();
             const categories = [...new Set(data.map(p => p.category))];
-            document.getElementById('categorySuggestions').innerHTML = categories.map(c => `<option value="${c}">`).join('');
+            document.getElementById('categorySuggestions').innerHTML = categories.map(c => `<option value="${escapeHtml(c)}">`).join('');
             document.getElementById('productsTableBody').innerHTML = data.map(p => `
-                <tr><td>${p.barcode}</td><td>${p.name}</td><td>${p.price.toFixed(2)} zł</td><td>${p.category}</td><td><button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.barcode}')">Usuń</button></td></tr>
+                <tr><td>${escapeHtml(p.barcode)}</td><td>${escapeHtml(p.name)}</td><td>${Number(p.price).toFixed(2)} zł</td><td>${escapeHtml(p.category)}</td><td>${p.minimumAge ? `${Number(p.minimumAge)}+` : '—'}</td><td><button class="btn btn-danger btn-sm" data-product-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>
             `).join('');
+            document.getElementById('productsTableBody').onclick = event => { const button = event.target.closest('[data-product-barcode]'); if (button) deleteProduct(button.dataset.productBarcode); };
         }
 
         async function loadBanners() {
@@ -368,7 +505,7 @@
             document.getElementById('bannersList').innerHTML = banners.map(b => `
                 <div class="col-md-4 mb-3">
                     <div class="card">
-                        <img src="${b.path}" class="card-img-top" style="height: 150px; object-fit: cover;">
+                        <img src="${escapeHtml(b.path)}" class="card-img-top" style="height: 150px; object-fit: cover;">
                         <div class="card-body p-2 text-center">
                             <button class="btn btn-danger btn-sm" onclick="deleteBanner(${b.id})">Usuń</button>
                         </div>
@@ -379,11 +516,26 @@
 
         async function uploadBanner() {
             const input = document.getElementById('bannerUpload');
-            if(!input.files[0]) return;
+            const status = document.getElementById('bannerUploadStatus');
+            const file = input.files[0];
+            status.textContent = '';
+            if (!file) { status.textContent = 'Wybierz plik banera.'; return; }
+            if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !/\.(png|jpe?g|webp)$/i.test(file.name)) {
+                status.textContent = 'Wybierz plik PNG, JPG lub WebP.'; return;
+            }
+            if (file.size > 5 * 1024 * 1024) { status.textContent = 'Baner może mieć maksymalnie 5 MB.'; return; }
             const fd = new FormData();
-            fd.append('banner', input.files[0]);
-            await fetch(`${API_URL}/upload-banner`, { method: 'POST', body: fd });
-            loadBanners();
+            fd.append('banner', file);
+            try {
+                const response = await fetch(`${API_URL}/upload-banner`, { method: 'POST', body: fd });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Nie udało się dodać banera.');
+                input.value = '';
+                status.textContent = 'Baner dodany.';
+                await loadBanners();
+            } catch (error) {
+                status.textContent = error.message || 'Nie udało się połączyć z serwerem.';
+            }
         }
 
         async function deleteBanner(id) {
@@ -391,6 +543,52 @@
                 await fetch(`${API_URL}/banners/${id}`, { method: 'DELETE' });
                 loadBanners();
             }
+        }
+
+        async function loadVoiceMessages() {
+            const response = await fetch(`${API_URL}/voice-messages`);
+            const messages = await response.json();
+            document.getElementById('voiceMessagesTableBody').innerHTML = messages.map(message => `
+                <tr>
+                    <td>${message.label}</td>
+                    <td><span class="badge ${message.custom ? 'bg-primary' : 'bg-secondary'}">${message.custom ? 'Własne nagranie' : 'Domyślne'}</span></td>
+                    <td><button class="btn btn-outline-primary btn-sm" onclick="previewVoiceMessage('${message.id}')">▶ Odsłuchaj</button></td>
+                    <td><input type="file" class="form-control form-control-sm" id="voiceFile-${message.id}" accept=".mp3,.wav,.ogg,.m4a,audio/*" aria-label="Wybierz nagranie: ${message.label}"></td>
+                    <td class="text-nowrap">
+                        <button class="btn btn-success btn-sm" onclick="uploadVoiceMessage('${message.id}')">Zapisz</button>
+                        <button class="btn btn-outline-secondary btn-sm" onclick="resetVoiceMessage('${message.id}')" ${message.custom ? '' : 'disabled'}>Przywróć domyślne</button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        function previewVoiceMessage(id) {
+            const audio = new Audio(`${API_URL}/voice-messages/${id}/audio?t=${Date.now()}`);
+            audio.play().catch(() => setVoiceMessageStatus('Nie udało się odtworzyć nagrania.', true));
+        }
+
+        function setVoiceMessageStatus(message, isError = false) {
+            const status = document.getElementById('voiceMessageStatus');
+            status.textContent = message;
+            status.className = `small mt-2 ${isError ? 'text-danger' : 'text-success'}`;
+        }
+
+        async function uploadVoiceMessage(id) {
+            const input = document.getElementById(`voiceFile-${id}`);
+            if (!input.files[0]) return setVoiceMessageStatus('Wybierz plik z nagraniem.', true);
+            const form = new FormData();
+            form.append('audio', input.files[0]);
+            const response = await fetch(`${API_URL}/voice-messages/${id}`, { method: 'POST', body: form });
+            const result = await response.json();
+            if (!response.ok || !result.success) return setVoiceMessageStatus(result.message || 'Nie udało się zapisać nagrania.', true);
+            setVoiceMessageStatus('Nagranie zapisane. Będzie używane w symulatorze.');
+            await loadVoiceMessages();
+        }
+
+        async function resetVoiceMessage(id) {
+            const response = await fetch(`${API_URL}/voice-messages/${id}`, { method: 'DELETE' });
+            if (!response.ok) return setVoiceMessageStatus('Nie udało się przywrócić nagrania domyślnego.', true);
+            setVoiceMessageStatus('Przywrócono nagranie domyślne.');
+            await loadVoiceMessages();
         }
 
         // --- (Rest of existing functions updated for consistency) ---
@@ -406,6 +604,7 @@
             const data = Object.fromEntries(new FormData(form));
             data.price = parseFloat(data.price);
             data.weight = data.unit === 'kg';
+            data.minimumAge = data.minimumAge ? Number(data.minimumAge) : null;
             if (imagePath) data.imagePath = imagePath;
             await fetch(`${API_URL}/products`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
             bootstrap.Modal.getInstance(document.getElementById('addProductModal')).hide();
@@ -415,15 +614,112 @@
         async function deleteProduct(b) { if(confirm('Usunąć?')) { await fetch(`${API_URL}/products/${b}`, {method:'DELETE'}); loadProducts(); } }
         async function loadLoyaltyCards() { 
             const res = await fetch(`${API_URL}/loyalty-cards`); const cards = await res.json();
-            document.getElementById('cardsTableBody').innerHTML = cards.map(c => `<tr><td>${c}</td><td><button class="btn btn-danger btn-sm" onclick="deleteLoyaltyCard('${c}')">Usuń</button></td></tr>`).join('');
+            document.getElementById('cardsTableBody').innerHTML = cards.map(c => `<tr><td>${escapeHtml(c)}</td><td><button class="btn btn-danger btn-sm" data-card-barcode="${escapeHtml(c)}">Usuń</button></td></tr>`).join('');
+            document.getElementById('cardsTableBody').onclick = event => { const button = event.target.closest('[data-card-barcode]'); if (button) deleteLoyaltyCard(button.dataset.cardBarcode); };
         }
-        async function addLoyaltyCard() { const b = document.getElementById('newCardBarcode').value; await fetch(`${API_URL}/loyalty-cards`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({barcode:b})}); loadLoyaltyCards(); }
-        async function deleteLoyaltyCard(b) { await fetch(`${API_URL}/loyalty-cards/${b}`, {method:'DELETE'}); loadLoyaltyCards(); }
+        async function addLoyaltyCard() { const b = document.getElementById('newCardBarcode').value; const res = await fetch(`${API_URL}/loyalty-cards`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({barcode:b})}); if (!res.ok) alert('Kod karty może zawierać tylko litery, cyfry, kropkę, myślnik i podkreślenie.'); loadLoyaltyCards(); }
+        async function deleteLoyaltyCard(b) { await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(b)}`, {method:'DELETE'}); loadLoyaltyCards(); }
+        let employeesCache = [];
         async function loadEmployees() {
             const res = await fetch(`${API_URL}/employees`); const data = await res.json();
-            document.getElementById('employeesTableBody').innerHTML = data.map(e => `<tr><td>${e.id}</td><td>${e.name}</td><td>${e.role}</td><td><button class="btn btn-danger btn-sm" onclick="deleteEmployee('${e.id}')">Usuń</button></td></tr>`).join('');
+            if (!res.ok) throw new Error(data.message || 'Nie udało się pobrać pracowników.');
+            employeesCache = data;
+            document.getElementById('employeesTableBody').innerHTML = data.map(e => `<tr><td>${escapeHtml(e.id)}</td><td>${escapeHtml(e.name)}</td><td>${escapeHtml(e.role)}</td><td><span class="badge ${e.active ? 'bg-success' : 'bg-secondary'}">${e.active ? 'Aktywny' : 'Nieaktywny'}</span></td><td class="d-flex gap-2"><button class="btn btn-outline-primary btn-sm" data-employee-edit="${escapeHtml(e.id)}">Edytuj</button><button class="btn btn-sm ${e.active ? 'btn-outline-danger' : 'btn-outline-success'}" data-employee-toggle="${escapeHtml(e.id)}" data-active="${e.active ? 'true' : 'false'}">${e.active ? 'Dezaktywuj' : 'Aktywuj'}</button></td></tr>`).join('');
+            document.getElementById('employeesTableBody').onclick = event => {
+                const edit = event.target.closest('[data-employee-edit]');
+                const toggle = event.target.closest('[data-employee-toggle]');
+                if (edit) openEditEmployee(edit.dataset.employeeEdit);
+                if (toggle) setEmployeeActive(toggle.dataset.employeeToggle, toggle.dataset.active !== 'true');
+            };
         }
-        async function showAddEmployeeModal() { const n = prompt("Imię:"); const p = prompt("PIN:"); if(n&&p) { await fetch(`${API_URL}/employees`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:'EMP'+Date.now(), name:n, pin:p, role:'staff'})}); loadEmployees(); } }
+        function employeePinRules() {
+            const role = document.getElementById('newEmployeeRole').value;
+            const pin = document.getElementById('newEmployeePin');
+            const isCashier = role === 'cashier';
+            pin.minLength = isCashier ? 4 : 6;
+            pin.pattern = isCashier ? '[0-9]{4,8}' : '[0-9]{6,8}';
+            const editing = document.getElementById('addEmployeeForm').dataset.employeeId;
+            const original = employeesCache.find(employee => employee.id === editing);
+            const pinRequired = !editing || (original && original.role !== role);
+            pin.required = Boolean(pinRequired);
+            document.getElementById('newEmployeePinHelp').textContent = editing
+                ? (pinRequired ? 'Zmiana roli wymaga nowego PIN-u: kasjer 4–8 cyfr, kierownik/admin 6–8 cyfr.' : 'Pozostaw puste, aby nie zmieniać PIN-u. Kierownik/admin: 6–8 cyfr; kasjer: 4–8 cyfr.')
+                : (isCashier ? 'Kasjer: 4–8 cyfr.' : 'Kierownik i administrator: 6–8 cyfr.');
+        }
+        document.getElementById('addEmployeeModal').addEventListener('show.bs.modal', event => {
+            if (event.relatedTarget?.hasAttribute('data-bs-target')) resetEmployeeForm();
+        });
+        document.getElementById('addEmployeeModal').addEventListener('hidden.bs.modal', resetEmployeeForm);
+        function resetEmployeeForm() {
+            const form = document.getElementById('addEmployeeForm');
+            form.reset();
+            delete form.dataset.employeeId;
+            document.getElementById('addEmployeeModalLabel').textContent = 'Dodaj pracownika';
+            document.getElementById('saveEmployeeButton').textContent = 'Dodaj pracownika';
+            document.getElementById('newEmployeePin').required = true;
+            document.getElementById('addEmployeeError').classList.add('d-none');
+            employeePinRules();
+        }
+        function openEditEmployee(id) {
+            const employee = employeesCache.find(item => item.id === id);
+            if (!employee) return;
+            const form = document.getElementById('addEmployeeForm');
+            form.dataset.employeeId = employee.id;
+            document.getElementById('newEmployeeName').value = employee.name;
+            document.getElementById('newEmployeeRole').value = employee.role;
+            document.getElementById('newEmployeePin').value = '';
+            document.getElementById('addEmployeeModalLabel').textContent = `Edytuj pracownika: ${employee.name}`;
+            document.getElementById('saveEmployeeButton').textContent = 'Zapisz zmiany';
+            document.getElementById('addEmployeeError').classList.add('d-none');
+            employeePinRules();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('addEmployeeModal')).show();
+        }
+        async function setEmployeeActive(id, active) {
+            const employee = employeesCache.find(item => item.id === id);
+            if (!employee || !confirm(`${active ? 'Aktywować' : 'Dezaktywować'} pracownika ${employee.name}?`)) return;
+            const response = await fetch(`${API_URL}/employees/${encodeURIComponent(id)}`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: employee.name, role: employee.role, active })
+            });
+            const result = await response.json();
+            if (!response.ok) return alert(result.message || 'Nie udało się zmienić statusu pracownika.');
+            await loadEmployees();
+        }
+        document.getElementById('newEmployeeRole').addEventListener('change', event => {
+            employeePinRules();
+        });
+        document.getElementById('addEmployeeForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const errorBox = document.getElementById('addEmployeeError');
+            const saveButton = document.getElementById('saveEmployeeButton');
+            errorBox.classList.add('d-none');
+            saveButton.disabled = true;
+            try {
+                const employeeId = form.dataset.employeeId;
+                const payload = {
+                    name: document.getElementById('newEmployeeName').value.trim(),
+                    role: document.getElementById('newEmployeeRole').value
+                };
+                const pin = document.getElementById('newEmployeePin').value;
+                if (pin) payload.pin = pin;
+                if (!employeeId) payload.id = `EMP${Date.now()}`;
+                const response = await fetch(`${API_URL}/employees${employeeId ? `/${encodeURIComponent(employeeId)}` : ''}`, {
+                    method: employeeId ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Nie udało się dodać pracownika.');
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('addEmployeeModal')).hide();
+                await loadEmployees();
+            } catch (error) {
+                document.getElementById('addEmployeeError').textContent = error.message || 'Nie udało się połączyć z serwerem.';
+                document.getElementById('addEmployeeError').classList.remove('d-none');
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
                 async function loadSettings() {
                     const res = await fetch(`${API_URL}/settings`);
                     const data = await res.json();
@@ -466,16 +762,28 @@
             const promos = await pRes.json(); const products = await prodRes.json();
             document.getElementById('promotionsTableBody').innerHTML = promos.map(p => {
                 const prod = products.find(pr => pr.barcode === p.barcode);
-                return `<tr><td>${prod?prod.name:p.barcode}</td><td>${p.newPrice.toFixed(2)} zł</td><td><button class="btn btn-danger btn-sm" onclick="deletePromo('${p.barcode}')">Usuń</button></td></tr>`;
+                return `<tr><td>${escapeHtml(prod?prod.name:p.barcode)}</td><td>${Number(p.newPrice).toFixed(2)} zł</td><td><button class="btn btn-danger btn-sm" data-promo-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>`;
             }).join('');
+            document.getElementById('promotionsTableBody').onclick = event => { const button = event.target.closest('[data-promo-barcode]'); if (button) deletePromo(button.dataset.promoBarcode); };
+        }
+
+        async function restoreAdminSession() {
+            try {
+                const response = await fetch(`${API_URL}/auth/me`);
+                if (!response.ok) return;
+                const data = await response.json();
+                if (!['admin', 'manager'].includes(data.employee?.role)) return;
+                document.getElementById('loginOverlay').style.display = 'none';
+                document.getElementById('adminContent').style.display = 'block';
+                document.getElementById('userName').textContent = data.employee.name;
+                currentAdminRole = data.employee.role;
+                initializeRoleView(currentAdminRole);
+                loadAll();
+            } catch (error) {}
         }
 
         initNumpad();
-        if(sessionStorage.getItem('adminToken')) {
-            document.getElementById('loginOverlay').style.display = 'none';
-            document.getElementById('adminContent').style.display = 'block';
-            loadAll();
-        }
+        restoreAdminSession();
     </script>
 </body>
 </html>

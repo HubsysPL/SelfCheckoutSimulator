@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktopAPI', {
     quit: () => ipcRenderer.send('quit-app'),
     getVersion: () => ipcRenderer.invoke('app:version'),
+    getPosId: () => ipcRenderer.invoke('app:pos-id'),
     checkUpdates: () => ipcRenderer.invoke('updates:check'),
     downloadUpdate: () => ipcRenderer.invoke('updates:download'),
     installUpdate: () => ipcRenderer.invoke('updates:install'),

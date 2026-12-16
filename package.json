@@ -2,12 +2,16 @@
   "name": "symulator-kasy",
   "version": "1.0.0",
   "description": "Self Checkout Simulator — configurable self-checkout environment for demos and learning.",
+  "desktopName": "Self Checkout Simulator",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --inspect=5858",
+    "check": "node scripts/check-syntax.js",
+    "test": "npm run check && node --test tests/*.test.js",
     "build": "electron-builder",
     "dist": "electron-builder --publish=never",
+    "verify:update": "node scripts/verify-update-metadata.js",
     "release": "electron-builder --publish=always",
     "pack": "electron-builder --dir",
     "postinstall": "electron-builder install-app-deps"
@@ -32,6 +36,7 @@
     "directories": {
       "output": "dist"
     },
+    "artifactName": "SelfCheckoutSimulator-${version}.${ext}",
     "asar": true,
     "files": [
       "main.js",
@@ -47,13 +52,19 @@
       "package.json"
     ],
     "win": {
+      "icon": "assets/self-checkout.ico",
       "target": "nsis"
     },
     "linux": {
       "target": "AppImage",
+      "icon": "assets/self-checkout.png",
+      "syncDesktopName": true,
       "category": "Utility"
     },
     "nsis": {
+      "installerIcon": "assets/self-checkout.ico",
+      "uninstallerIcon": "assets/self-checkout.ico",
+      "installerHeaderIcon": "assets/self-checkout.ico",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
