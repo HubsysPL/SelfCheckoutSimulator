@@ -70,6 +70,10 @@ Update the version in `package.json` and `package-lock.json`, then create and pu
 
 The application data and uploaded images are stored separately from installed program files. Bootstrap is bundled locally, so the admin panel works offline. Optional third-party modules and a plugin catalog are a future extension; the current version does not install plugins.
 
+### Aktualizacja serwera z panelu
+
+Jeśli serwer działa w tle jako część Self Checkout Simulator uruchomionego na hoście sklepu, panel można otworzyć na innym urządzeniu i użyć **System → Aktualizacja serwera sklepu**. Serwer wstrzyma nowe transakcje, poczeka na zakończenie otwartych paragonów, pobierze wydanie, pokaże postęp i uruchomi aplikację ponownie. Dane sklepu pozostają w katalogu danych użytkownika. Pierwsze wydanie zawierające ten mechanizm trzeba zainstalować ręcznie na hoście serwera; kolejne aktualizacje można zlecać z panelu.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

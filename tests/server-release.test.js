@@ -13,10 +13,11 @@ process.env.APP_DATA_DIR = dataDir;
 process.env.STORE_ID = 'TEST-STORE';
 
 let server;
+let setServerUpdateAdapter;
 const baseUrl = `http://127.0.0.1:${port}`;
 
 before(async () => {
-    ({ ready: server } = require('../server'));
+    ({ ready: server, setServerUpdateAdapter } = require('../server'));
     server = await server;
 });
 
@@ -57,7 +58,7 @@ test('release smoke: core server features and authorization', async () => {
     const adminPage = await request('/admin');
     assert.equal(adminPage.status, 200);
     const adminMarkup = await adminPage.text();
-    for (const selector of ['loginOverlay', 'voiceMessagesTableBody', 'posStatusesTableBody', 'dailyReportCsv', 'settingNip']) assert.ok(adminMarkup.includes(selector), `admin UI includes ${selector}`);
+    for (const selector of ['loginOverlay', 'voiceMessagesTableBody', 'posStatusesTableBody', 'dailyReportCsv', 'settingNip', 'Aktualizacja serwera sklepu', 'Aktualizuj kasy online', 'Sprawdź aktualizację tego POS']) assert.ok(adminMarkup.includes(selector), `admin UI includes ${selector}`);
     const posPage = await request('/pos');
     assert.equal(posPage.status, 200);
     const posMarkup = await posPage.text();
@@ -86,6 +87,12 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal(changed.response.status, 200);
     const currentAdmin = changed.response.headers.get('set-cookie')?.split(';')[0];
     assert.ok(currentAdmin);
+    assert.equal((await request('/api/system/server-update/status')).status, 401, 'server update status requires an admin session');
+    const serverUpdateStatus = await json('/api/system/server-update/status', { cookie: currentAdmin });
+    assert.equal(serverUpdateStatus.response.status, 200);
+    assert.equal(serverUpdateStatus.data.currentVersion, require('../package.json').version);
+    const serverUpdateStart = await json('/api/system/server-update/start', { method: 'POST', cookie: currentAdmin, body: {} });
+    assert.equal(serverUpdateStart.response.status, 503, 'a plain Node server without the desktop updater cannot install an app update');
     assert.equal((await login('1234')).response.status, 401);
     assert.equal((await login('654321')).response.status, 200);
 
@@ -311,4 +318,23 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((await login('9999')).response.status, 429, 'PIN attempts are rate limited');
 
     assert.equal((await request('/api/products', { method: 'POST', cookie: currentAdmin, body: { barcode: 'LAST', name: 'Last', price: 1, category: 'test' } })).status, 200);
+
+    let installRequested = false;
+    setServerUpdateAdapter({
+        check: async () => ({ updateAvailable: true, version: '1.0.4' }),
+        download: async reportProgress => { reportProgress(65); },
+        install: () => { installRequested = true; }
+    });
+    const beginServerUpdate = await json('/api/system/server-update/start', { method: 'POST', cookie: currentAdmin, body: {} });
+    assert.equal(beginServerUpdate.response.status, 202);
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    const downloadingServerUpdate = await json('/api/system/server-update/status', { cookie: currentAdmin });
+    assert.equal(downloadingServerUpdate.data.state, 'installing');
+    assert.equal(downloadingServerUpdate.data.progress, 100);
+    assert.equal((await request('/api/transaction', {
+        method: 'POST', headers: posHeaders('POS-01'),
+        body: { items: [{ barcode: '5901234567890', quantity: 1 }], method: 'GOTÓWKA', saleId: randomUUID() }
+    })).status, 503, 'new transactions are held while the server restarts for update');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    assert.equal(installRequested, true, 'the server invokes the host updater after download');
 });

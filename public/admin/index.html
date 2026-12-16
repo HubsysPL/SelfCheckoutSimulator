@@ -277,15 +277,26 @@
                         <div class="card" data-role-admin>
                             <div class="card-header">Aktualizacja</div>
                             <div class="card-body">
-                <p id="updateStatus" class="mb-2">Wersja aplikacji / serwera: <span id="appVersion">Ładowanie…</span></p>
-                <p class="small text-muted">W przeglądarce można sprawdzić, czy na GitHubie pojawiła się nowsza wersja, ale nie da się z niej zainstalować aktualizacji. W aplikacji desktopowej instalacja dotyczy tej kasy. Aby wysłać aktualizację do wszystkich kas online, użyj przycisku w tabeli „Stan kas POS”.</p>
-                <button id="checkUpdatesButton" class="btn btn-outline-primary w-100" onclick="checkUpdates()">Sprawdź aktualizacje</button>
+                <p id="updateStatus" class="mb-2">Wersja programu POS na tym urządzeniu: <span id="appVersion">Ładowanie…</span></p>
+                <p class="small text-muted">Ta opcja dotyczy aplikacji POS na komputerze, na którym jest uruchomiona. Aktualizacje wszystkich kas uruchamia przycisk „Aktualizuj kasy online”.</p>
+                <button id="checkUpdatesButton" class="btn btn-outline-primary w-100" onclick="checkUpdates()">Sprawdź aktualizację tego POS</button>
                 <div id="updateInfo" class="mt-2" style="display:none;">
                     <p id="updateMessage" class="alert alert-info mb-2"></p>
                     <button id="downloadUpdateButton" class="btn btn-success w-100" onclick="downloadUpdate()" style="display:none;">Pobierz aktualizację</button>
                     <button id="installUpdateButton" class="btn btn-success w-100" onclick="installUpdate()" style="display:none;">Uruchom ponownie i zainstaluj</button>
                 </div>
                 <div id="adminRolloutStatus" class="alert alert-secondary mt-2 mb-0" style="display:none" role="status"></div>
+                            </div>
+                        </div>
+                        <div class="card mt-3" data-role-admin>
+                            <div class="card-header">Aktualizacja serwera sklepu</div>
+                            <div class="card-body">
+                                <p class="mb-2">Wersja serwera: <strong id="serverUpdateVersion">Ładowanie…</strong></p>
+                                <p class="small text-muted">Aktualizacja zostanie wykonana na komputerze, który udostępnia ten panel. Serwer poczeka na zakończenie aktywnej sprzedaży, pokaże postęp, a następnie uruchomi aplikację ponownie.</p>
+                                <button id="checkServerUpdateButton" class="btn btn-outline-primary w-100" onclick="checkServerUpdate()">Sprawdź aktualizację serwera</button>
+                                <button id="startServerUpdateButton" class="btn btn-warning w-100 mt-2" onclick="startServerUpdate()" style="display:none">Aktualizuj serwer</button>
+                                <div id="serverUpdateInfo" class="alert alert-secondary mt-2 mb-0" role="status">Brak aktywnej aktualizacji.</div>
+                                <div id="serverUpdateProgressWrap" class="progress mt-2" style="display:none" role="progressbar" aria-label="Postęp aktualizacji serwera"><div id="serverUpdateProgress" class="progress-bar progress-bar-striped progress-bar-animated" style="width:0%"></div></div>
                             </div>
                         </div>
                     </div>
@@ -338,9 +349,7 @@
                     adminPosVersion = await window.desktopAPI.getVersion();
                     adminPosId = await window.desktopAPI.getPosId?.();
                 } else {
-                    const response = await fetch(`${API_URL}/system/status`);
-                    const status = await response.json();
-                    adminPosVersion = status.version || '—';
+                    adminPosVersion = 'niedostępna w przeglądarce';
                 }
                 document.getElementById('appVersion').textContent = adminPosVersion;
                 if (adminPosId) {
@@ -349,7 +358,7 @@
                     window.desktopAPI?.onUpdateState?.(handleAdminManagedUpdateState);
                 }
             } catch (error) {
-                document.getElementById('appVersion').textContent = 'Nieznana';
+                document.getElementById('appVersion').textContent = 'niedostępna';
             }
         }
         async function sendAdminPosHeartbeat() {
@@ -485,6 +494,7 @@
                 loadBanners();
             }
             checkSystemStatus();
+            loadServerUpdateStatus();
             loadPosStatuses();
             if (!window.posStatusInterval) window.posStatusInterval = setInterval(loadPosStatuses, 5000);
             document.getElementById('dailyReportDate').value = new Date().toISOString().slice(0, 10);
@@ -499,6 +509,7 @@
             const res = await fetch(`${API_URL}/system/status`);
             const data = await res.json();
             document.getElementById('sysVersion').textContent = data.version;
+            document.getElementById('serverUpdateVersion').textContent = data.version || 'Nieznana';
             const btn = document.getElementById('btnMaintenance');
             if (data.maintenance) {
                 btn.textContent = "Wyłącz Tryb Serwisowy";
@@ -569,18 +580,13 @@
             document.getElementById('updateMessage').textContent = 'Sprawdzanie dostępności aktualizacji…';
             document.getElementById('checkUpdatesButton').disabled = true;
             try {
-                if (window.desktopAPI?.checkUpdates) {
-                    const result = await window.desktopAPI.checkUpdates();
-                    if (!result.success) showUpdateState({ state: 'error', message: result.message });
-                    else if (!result.updateAvailable) showUpdateState({ state: 'not-available' });
+                if (!window.desktopAPI?.checkUpdates) {
+                    showUpdateState({ state: 'browser-no-pos' });
                     return;
                 }
-                const response = await fetch(`${API_URL}/system/update-check`);
-                const result = await response.json();
-                if (!response.ok || !result.success) throw new Error(result.message || 'Nie udało się połączyć z GitHubem.');
-                showUpdateState(result.updateAvailable
-                    ? { state: 'browser-available', version: result.latestVersion, releaseUrl: result.releaseUrl }
-                    : { state: 'browser-current', version: result.currentVersion });
+                const result = await window.desktopAPI.checkUpdates();
+                if (!result.success) showUpdateState({ state: 'error', message: result.message });
+                else if (!result.updateAvailable) showUpdateState({ state: 'not-available' });
             } catch (error) {
                 showUpdateState({ state: 'error', message: error.message || 'Nie udało się sprawdzić aktualizacji.' });
             } finally {
@@ -605,12 +611,112 @@
             install.style.display = 'none';
             if (update.state === 'checking') message.textContent = 'Sprawdzanie dostępności aktualizacji…';
             if (update.state === 'not-available') message.textContent = 'Aplikacja jest aktualna.';
-            if (update.state === 'browser-current') message.textContent = `Wersja ${update.version} jest aktualna. Ten panel działa w przeglądarce — można tu sprawdzić wersję, ale nie zainstalować aktualizacji.`;
-            if (update.state === 'browser-available') message.innerHTML = `Dostępna wersja ${escapeHtml(update.version)}. <a href="${escapeHtml(update.releaseUrl)}" target="_blank" rel="noopener">Szczegóły wydania</a>. Z przeglądarki nie można zainstalować aktualizacji; użyj aplikacji desktopowej lub uruchom wdrożenie kas online.`;
+            if (update.state === 'browser-no-pos') message.textContent = 'Panel działa w przeglądarce. Do sprawdzenia aktualizacji tego POS otwórz panel w aplikacji na tej kasie. Aktualizację serwera wykonasz w sekcji poniżej.';
             if (update.state === 'available') { message.textContent = `Dostępna wersja ${update.version}.`; download.style.display = 'block'; }
             if (update.state === 'downloading') message.textContent = `Pobieranie aktualizacji: ${update.percent}%`;
             if (update.state === 'downloaded') { message.textContent = `Wersja ${update.version} jest gotowa do instalacji.`; install.style.display = 'block'; }
             if (update.state === 'error') message.textContent = `Nie udało się sprawdzić aktualizacji: ${update.message}`;
+        }
+
+        let serverUpdateAvailable = false;
+        let serverUpdatePolling = false;
+        let serverUpdatePreviousVersion = null;
+        async function checkServerUpdate() {
+            const button = document.getElementById('checkServerUpdateButton');
+            const info = document.getElementById('serverUpdateInfo');
+            button.disabled = true;
+            info.className = 'alert alert-info mt-2 mb-0';
+            info.textContent = 'Sprawdzanie wydania serwera…';
+            try {
+                const response = await fetch(`${API_URL}/system/update-check`);
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.message || 'Nie udało się sprawdzić wydania.');
+                serverUpdateAvailable = Boolean(result.updateAvailable);
+                info.className = `alert ${serverUpdateAvailable ? 'alert-warning' : 'alert-success'} mt-2 mb-0`;
+                info.textContent = serverUpdateAvailable
+                    ? `Dostępna wersja serwera: ${result.latestVersion}.`
+                    : `Serwer jest aktualny (${result.currentVersion}).`;
+                document.getElementById('startServerUpdateButton').style.display = serverUpdateAvailable ? '' : 'none';
+                await loadServerUpdateStatus();
+            } catch (error) {
+                info.className = 'alert alert-danger mt-2 mb-0';
+                info.textContent = `Nie udało się sprawdzić serwera: ${error.message}`;
+            } finally { button.disabled = false; }
+        }
+
+        async function startServerUpdate() {
+            if (!confirm('Rozpocząć aktualizację serwera? Nowe transakcje zostaną wstrzymane, a aktywne paragony będą mogły się zakończyć.')) return;
+            const button = document.getElementById('startServerUpdateButton');
+            serverUpdatePreviousVersion = document.getElementById('serverUpdateVersion').textContent;
+            button.disabled = true;
+            try {
+                const response = await fetch(`${API_URL}/system/server-update/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.message || 'Nie udało się rozpocząć aktualizacji serwera.');
+                serverUpdateAvailable = false;
+                button.style.display = 'none';
+                pollServerUpdateStatus();
+            } catch (error) {
+                const info = document.getElementById('serverUpdateInfo');
+                info.className = 'alert alert-danger mt-2 mb-0';
+                info.textContent = error.message;
+                button.disabled = false;
+            }
+        }
+
+        async function loadServerUpdateStatus() {
+            try {
+                const response = await fetch(`${API_URL}/system/server-update/status`);
+                if (!response.ok) return;
+                const result = await response.json();
+                document.getElementById('serverUpdateVersion').textContent = result.currentVersion || 'Nieznana';
+                const info = document.getElementById('serverUpdateInfo');
+                const active = ['draining', 'checking', 'downloading', 'installing'].includes(result.state);
+                if (active) {
+                    info.className = 'alert alert-info mt-2 mb-0';
+                    info.textContent = result.stage || 'Aktualizacja serwera w toku.';
+                    const systemBadge = document.getElementById('sysStatus');
+                    systemBadge.textContent = 'Aktualizacja serwera';
+                    systemBadge.className = 'badge bg-warning text-dark';
+                    document.getElementById('serverUpdateProgressWrap').style.display = '';
+                    document.getElementById('serverUpdateProgress').style.width = `${Math.max(0, Math.min(100, result.progress || 0))}%`;
+                    if (result.state === 'draining') document.getElementById('serverUpdateProgress').classList.add('progress-bar-striped', 'progress-bar-animated');
+                    else document.getElementById('serverUpdateProgress').classList.remove('progress-bar-striped', 'progress-bar-animated');
+                    document.getElementById('startServerUpdateButton').style.display = 'none';
+                    document.getElementById('startServerUpdateButton').disabled = true;
+                } else {
+                    document.getElementById('serverUpdateProgressWrap').style.display = 'none';
+                    if (result.state === 'failed') {
+                        info.className = 'alert alert-danger mt-2 mb-0'; info.textContent = result.stage;
+                        document.getElementById('startServerUpdateButton').disabled = false;
+                    } else if (result.state === 'current') {
+                        info.className = 'alert alert-success mt-2 mb-0'; info.textContent = result.stage;
+                    }
+                    checkSystemStatus();
+                }
+                if (active && !serverUpdatePolling) pollServerUpdateStatus();
+            } catch (error) {}
+        }
+
+        function pollServerUpdateStatus() {
+            if (serverUpdatePolling) return;
+            serverUpdatePolling = true;
+            let attempts = 0;
+            const tick = async () => {
+                attempts++;
+                await loadServerUpdateStatus();
+                const response = await fetch(`${API_URL}/system/server-update/status`).catch(() => null);
+                const data = response?.ok ? await response.json().catch(() => null) : null;
+                if (data && data.state === 'idle' && serverUpdatePreviousVersion && data.currentVersion !== serverUpdatePreviousVersion) {
+                    const info = document.getElementById('serverUpdateInfo');
+                    info.className = 'alert alert-success mt-2 mb-0';
+                    info.textContent = `Serwer uruchomił się ponownie w wersji ${data.currentVersion}.`;
+                    serverUpdatePreviousVersion = null;
+                    serverUpdatePolling = false;
+                } else if ((data && ['draining', 'checking', 'downloading', 'installing'].includes(data.state)) || (!data && attempts < 180)) setTimeout(tick, 1500);
+                else serverUpdatePolling = false;
+            };
+            tick();
         }
 
         window.desktopAPI?.onUpdateState?.(showUpdateState);

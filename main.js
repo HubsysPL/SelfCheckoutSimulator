@@ -11,6 +11,22 @@ let mainWindow;
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 
+if (localServer?.setServerUpdateAdapter) {
+    localServer.setServerUpdateAdapter({
+        check: async () => {
+            const result = await autoUpdater.checkForUpdates();
+            return { updateAvailable: Boolean(result?.isUpdateAvailable), version: result?.updateInfo?.version };
+        },
+        download: async reportProgress => {
+            const onProgress = progress => reportProgress(progress.percent);
+            autoUpdater.on('download-progress', onProgress);
+            try { await autoUpdater.downloadUpdate(); }
+            finally { autoUpdater.removeListener('download-progress', onProgress); }
+        },
+        install: () => autoUpdater.quitAndInstall()
+    });
+}
+
 function sendUpdateState(state, details = {}) {
     if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('update-state', { state, ...details });

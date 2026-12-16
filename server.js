@@ -59,6 +59,9 @@ const loginAttempts = new Map();
 const ageApprovals = new Map();
 const posStatuses = new Map();
 let updateCommand = null;
+let serverUpdateAdapter = null;
+let serverUpdateStatus = { state: 'idle', stage: 'Brak aktywnej aktualizacji serwera', progress: 0 };
+let serverUpdateDrainTimer = null;
 
 function parseCookies(header = '') {
     return Object.fromEntries(header.split(';').map(part => {
@@ -372,6 +375,63 @@ app.get('/api/system/update-check', async (req, res) => {
         res.status(502).json({ success: false, message: 'Brak połączenia z GitHubem. Spróbuj ponownie później.' });
     }
 });
+
+app.get('/api/system/server-update/status', requireAdmin, (req, res) => {
+    res.json({ currentVersion: VERSION, ...serverUpdateStatus });
+});
+
+app.post('/api/system/server-update/start', requireAdmin, async (req, res) => {
+    if (!serverUpdateAdapter) {
+        return res.status(503).json({ success: false, message: 'Ten serwer nie jest uruchomiony przez aplikację desktopową z obsługą aktualizacji serwera.' });
+    }
+    if (!['idle', 'current', 'failed'].includes(serverUpdateStatus.state)) {
+        return res.status(409).json({ success: false, message: 'Aktualizacja serwera jest już w toku.' });
+    }
+    if (updateCommand?.targets.some(target => !['completed', 'failed', 'not-needed'].includes(target.state))) {
+        return res.status(409).json({ success: false, message: 'Zakończ najpierw aktualizację kas POS.' });
+    }
+    serverUpdateStatus = { state: 'draining', stage: 'Oczekiwanie na zakończenie aktywnych paragonów', progress: 0, startedAt: new Date().toISOString() };
+    await recordAudit('server_update_started', req, { version: VERSION });
+    let checking = false;
+    serverUpdateDrainTimer = setInterval(async () => {
+        if (checking) return;
+        checking = true;
+        const now = Date.now();
+        const activeSales = [...posStatuses.values()].filter(status => now - Date.parse(status.lastSeen) < 30_000 && status.saleActive && status.saleId);
+        if (activeSales.length) {
+            serverUpdateStatus = { ...serverUpdateStatus, stage: `Oczekiwanie na zakończenie sprzedaży: ${activeSales.map(item => item.posId).join(', ')}`, progress: 0 };
+            checking = false;
+            return;
+        }
+        clearInterval(serverUpdateDrainTimer);
+        serverUpdateDrainTimer = null;
+        isMaintenance = true;
+        try {
+            serverUpdateStatus = { ...serverUpdateStatus, state: 'checking', stage: 'Sprawdzanie wydania na GitHubie', progress: 5 };
+            const result = await serverUpdateAdapter.check();
+            if (!result?.updateAvailable) {
+                isMaintenance = false;
+                serverUpdateStatus = { ...serverUpdateStatus, state: 'current', stage: 'Serwer ma już najnowszą wersję', progress: 100 };
+                return;
+            }
+            serverUpdateStatus = { ...serverUpdateStatus, state: 'downloading', stage: `Pobieranie wersji ${result.version || 'najnowszej'}`, progress: 0, latestVersion: result.version || null };
+            await serverUpdateAdapter.download(progress => {
+                serverUpdateStatus = { ...serverUpdateStatus, state: 'downloading', stage: 'Pobieranie aktualizacji serwera', progress: Math.max(0, Math.min(100, Math.round(progress || 0))) };
+            });
+            serverUpdateStatus = { ...serverUpdateStatus, state: 'installing', stage: 'Restart serwera i instalowanie aktualizacji', progress: 100 };
+            setTimeout(() => serverUpdateAdapter.install(), 1200).unref?.();
+        } catch (error) {
+            isMaintenance = false;
+            serverUpdateStatus = { ...serverUpdateStatus, state: 'failed', stage: `Aktualizacja nie powiodła się: ${error.message || 'nieznany błąd'}`, progress: 0 };
+        }
+    }, 1000);
+    serverUpdateDrainTimer.unref?.();
+    res.status(202).json({ success: true, status: serverUpdateStatus });
+});
+
+function setServerUpdateAdapter(adapter) {
+    serverUpdateAdapter = adapter;
+}
 
 app.post('/api/system/maintenance', requireAdmin, async (req, res) => {
     isMaintenance = req.body.active;
@@ -728,7 +788,6 @@ app.post('/api/transaction', async (req, res) => {
     if (!posId || !Array.isArray(payload.items) || payload.items.length === 0 || !['GOTÓWKA', 'KARTA', 'BLIK'].includes(payload.method)) {
         return res.status(400).json({ success: false, message: 'Nieprawidłowe dane transakcji.' });
     }
-    if (isMaintenance) return res.status(503).json({ success: false, message: 'Sklep jest w trybie serwisowym i nie przyjmuje transakcji.' });
     const terminalStatus = posStatuses.get(posId);
     const terminalUpdate = updateCommand?.targets.find(item => item.posId === posId);
     const updateInProgress = terminalUpdate && !['completed', 'not-needed'].includes(terminalUpdate.state);
@@ -736,6 +795,14 @@ app.post('/api/transaction', async (req, res) => {
         && terminalStatus?.saleActive === true
         && typeof terminalStatus.saleId === 'string'
         && payload.saleId === terminalStatus.saleId;
+    const canFinishServerSale = serverUpdateStatus.state === 'draining'
+        && terminalStatus?.saleActive === true
+        && typeof terminalStatus.saleId === 'string'
+        && payload.saleId === terminalStatus.saleId;
+    if (isMaintenance && !canFinishServerSale) return res.status(503).json({ success: false, message: 'Sklep jest w trybie serwisowym i nie przyjmuje transakcji.' });
+    if (['draining', 'checking', 'downloading', 'installing'].includes(serverUpdateStatus.state) && !canFinishServerSale) {
+        return res.status(503).json({ success: false, message: 'Serwer przygotowuje się do aktualizacji i nie przyjmuje nowych transakcji.' });
+    }
     if (updateInProgress && !canFinishOpenSale) {
         return res.status(409).json({ success: false, message: 'Kasa nie rozpoczyna nowych transakcji podczas aktualizacji.' });
     }
@@ -920,4 +987,4 @@ setInterval(() => {
     } catch (error) { console.error('Daily report scheduler failed:', error.message); }
 }, 60_000).unref();
 
-module.exports = { app, ready };
+module.exports = { app, ready, setServerUpdateAdapter };
