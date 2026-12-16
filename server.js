@@ -195,6 +195,23 @@ const storage = multer.diskStorage({
     }
 });
 const upload = multer({ storage });
+const bannerUpload = multer({
+    storage,
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const allowed = new Set(['image/png', 'image/jpeg', 'image/webp']);
+        const extension = path.extname(file.originalname).toLowerCase();
+        const validExtension = ['.png', '.jpg', '.jpeg', '.webp'].includes(extension);
+        cb(null, allowed.has(file.mimetype) && validExtension);
+    }
+});
+function parseBannerUpload(req, res, next) {
+    bannerUpload.single('banner')(req, res, error => {
+        if (!error) return next();
+        if (error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ success: false, message: 'Baner może mieć maksymalnie 5 MB.' });
+        return res.status(400).json({ success: false, message: 'Nie udało się odczytać pliku banera.' });
+    });
+}
 
 async function ensureDirs() {
         await fs.mkdir(path.join(DATA_DIR, 'images'), { recursive: true });
@@ -475,7 +492,8 @@ app.delete('/api/products/:barcode', requireAdmin, async (req, res) => {
 app.post('/api/upload-product-image', requireAdmin, upload.single('image'), (req, res) => res.json({ success: true, imagePath: '/src/images/' + req.file.filename }));
 app.post('/api/upload-logo', requireAdmin, upload.single('logo'), (req, res) => res.json({ success: true, logoPath: '/media/' + req.file.filename }));
 app.get('/api/banners', async (req, res) => res.json(await readJson('banners.json')));
-app.post('/api/upload-banner', requireAdmin, upload.single('banner'), async (req, res) => {
+app.post('/api/upload-banner', requireAdmin, parseBannerUpload, async (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, message: 'Wybierz baner PNG, JPG lub WebP.' });
     let banners = await readJson('banners.json');
     if (!Array.isArray(banners)) banners = [];
     const b = { id: Date.now(), path: '/src/banners/' + req.file.filename };
@@ -529,6 +547,34 @@ app.post('/api/employees', requireAdmin, async (req, res) => {
     if (emps.some(employee => employee.id === id || (employee.pinHash && pinMatches(employee, pin)))) return res.status(409).json({ success: false, message: 'ID pracownika lub PIN jest już używany.' });
     emps.push({ id: id || `EMP${Date.now()}`, name: String(name).trim(), role, pinHash: pinHash(pin), active: true });
     await writeJson('employees.json', emps); await recordAudit('employee_created', req, { employeeId: id || emps[emps.length - 1].id, role }); res.json({ success: true });
+});
+app.put('/api/employees/:id', requireAdmin, async (req, res) => {
+    const employees = await readJson('employees.json');
+    const target = employees.find(employee => employee.id === req.params.id);
+    if (!target) return res.status(404).json({ success: false, message: 'Nie znaleziono pracownika.' });
+    const { name, role, pin, active } = req.body || {};
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 100 || !['admin', 'manager', 'cashier'].includes(role) || (active !== undefined && typeof active !== 'boolean')) {
+        return res.status(400).json({ success: false, message: 'Sprawdź imię, rolę i status pracownika.' });
+    }
+    const roleChanged = role !== target.role;
+    if ((roleChanged && !pin) || (pin !== undefined && pin !== '' && !validRolePin(pin, role))) {
+        return res.status(400).json({ success: false, message: roleChanged ? 'Przy zmianie roli ustaw nowy PIN.' : 'Kasjer: PIN 4–8 cyfr. Kierownik/admin: PIN 6–8 cyfr.' });
+    }
+    if (pin && employees.some(employee => employee.id !== target.id && employee.pinHash && pinMatches(employee, pin))) {
+        return res.status(409).json({ success: false, message: 'Ten PIN jest już używany.' });
+    }
+    const nextActive = active === undefined ? target.active !== false : active;
+    if (target.role === 'admin' && target.active !== false && (role !== 'admin' || !nextActive) && employees.filter(employee => employee.role === 'admin' && employee.active !== false).length <= 1) {
+        return res.status(409).json({ success: false, message: 'Nie można dezaktywować ani zmienić roli ostatniego administratora.' });
+    }
+    target.name = name.trim();
+    target.role = role;
+    target.active = nextActive;
+    if (pin) { target.pinHash = pinHash(pin); delete target.pin; }
+    if (!await writeJson('employees.json', employees)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać pracownika.' });
+    for (const [token, session] of sessions) if (session.employee.id === target.id) sessions.delete(token);
+    await recordAudit('employee_updated', req, { employeeId: target.id, role, active: nextActive, pinChanged: Boolean(pin) });
+    res.json({ success: true, employee: publicEmployee(target) });
 });
 app.delete('/api/employees/:id', requireAdmin, async (req, res) => {
     const employees = await readJson('employees.json');

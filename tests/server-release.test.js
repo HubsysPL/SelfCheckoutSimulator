@@ -119,6 +119,11 @@ test('release smoke: core server features and authorization', async () => {
     const employeeList = await json('/api/employees', { cookie: currentAdmin });
     assert.equal(employeeList.response.status, 200);
     assert.ok(employeeList.data.every(item => !('pin' in item) && !('pinHash' in item)));
+    assert.equal((await json('/api/employees/TEST-CASHIER', { method: 'PUT', cookie: currentAdmin, body: { name: 'Kasjer po edycji', role: 'cashier' } })).response.status, 200, 'employees can be edited without resetting their PIN');
+    assert.equal((await json('/api/employees', { cookie: currentAdmin })).data.find(item => item.id === 'TEST-CASHIER').name, 'Kasjer po edycji');
+    assert.equal((await json('/api/employees/TEST-CASHIER', { method: 'PUT', cookie: currentAdmin, body: { name: 'Kasjer po edycji', role: 'cashier', active: false } })).response.status, 200, 'employees can be deactivated');
+    assert.equal((await json('/api/employees', { cookie: currentAdmin })).data.find(item => item.id === 'TEST-CASHIER').active, false);
+    assert.equal((await json('/api/employees/TEST-CASHIER', { method: 'PUT', cookie: currentAdmin, body: { name: 'Kasjer po edycji', role: 'cashier', active: true } })).response.status, 200, 'employees can be reactivated');
 
     const voiceList = await json('/api/voice-messages');
     assert.equal(voiceList.response.status, 200);
@@ -143,6 +148,9 @@ test('release smoke: core server features and authorization', async () => {
     const bannerUpload = await json('/api/upload-banner', { method: 'POST', cookie: currentAdmin, body: banner });
     assert.equal(bannerUpload.response.status, 200);
     assert.equal((await request('/api/banners')).status, 200);
+    const invalidBanner = new FormData();
+    invalidBanner.append('banner', new Blob(['not an image'], { type: 'text/plain' }), 'banner.txt');
+    assert.equal((await request('/api/upload-banner', { method: 'POST', cookie: currentAdmin, body: invalidBanner })).status, 400);
     assert.equal((await request(`/api/banners/${bannerUpload.data.banner.id}`, { method: 'DELETE', cookie: currentAdmin })).status, 200);
 
     const logo = new FormData();

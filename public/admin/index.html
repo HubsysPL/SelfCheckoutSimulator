@@ -72,12 +72,15 @@
 
             <!-- Banery -->
             <div class="tab-pane fade" id="banners" data-role-admin>
-                <div class="d-flex justify-content-between mb-3">
+                <div class="mb-3">
                     <h3>Banery Promocyjne</h3>
-                    <div class="input-group w-50">
-                        <input type="file" id="bannerUpload" class="form-control" accept="image/*">
+                    <p class="text-muted mb-2">Zalecany rozmiar: <strong>1200 × 180 px</strong> (proporcje 20:3). Baner jest wyświetlany na pełną szerokość kasy i przycinany do wysokości 180 px.</p>
+                    <p class="text-muted mb-2">Formaty: PNG, JPG lub WebP. Maksymalny rozmiar pliku: 5 MB.</p>
+                    <div class="input-group">
+                        <input type="file" id="bannerUpload" class="form-control" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" aria-describedby="bannerUploadStatus">
                         <button class="btn btn-success" onclick="uploadBanner()">Wgraj Baner</button>
                     </div>
+                    <div id="bannerUploadStatus" class="form-text" role="status"></div>
                 </div>
                 <div id="bannersList" class="row"></div>
             </div>
@@ -120,8 +123,45 @@
             <!-- Pracownicy -->
             <div class="tab-pane fade" id="employees" data-role-admin>
                 <h3>Pracownicy</h3>
-                <button class="btn btn-primary mb-3" onclick="showAddEmployeeModal()">Dodaj Pracownika</button>
-                <table class="table"><thead><tr><th>ID</th><th>Imię</th><th>Rola</th><th>Status</th><th></th></tr></thead><tbody id="employeesTableBody"></tbody></table>
+                <button class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">Dodaj Pracownika</button>
+                <table class="table"><thead><tr><th>ID</th><th>Imię</th><th>Rola</th><th>Status</th><th>Akcje</th></tr></thead><tbody id="employeesTableBody"></tbody></table>
+            </div>
+
+            <div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-labelledby="addEmployeeModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <form id="addEmployeeForm">
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="addEmployeeModalLabel">Dodaj pracownika</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zamknij"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="mb-3">
+                                    <label for="newEmployeeName" class="form-label">Imię i nazwisko</label>
+                                    <input id="newEmployeeName" name="name" class="form-control" maxlength="100" required autocomplete="name">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="newEmployeeRole" class="form-label">Rola</label>
+                                    <select id="newEmployeeRole" name="role" class="form-select" required>
+                                        <option value="cashier">Kasjer</option>
+                                        <option value="manager">Kierownik</option>
+                                        <option value="admin">Administrator</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="newEmployeePin" class="form-label">PIN</label>
+                                    <input id="newEmployeePin" name="pin" class="form-control" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required autocomplete="new-password">
+                                    <div id="newEmployeePinHelp" class="form-text">Kasjer: 4–8 cyfr.</div>
+                                </div>
+                                <div id="addEmployeeError" class="alert alert-danger d-none" role="alert"></div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Anuluj</button>
+                                <button id="saveEmployeeButton" type="submit" class="btn btn-primary">Dodaj pracownika</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             </div>
 
             <!-- Ustawienia -->
@@ -476,11 +516,26 @@
 
         async function uploadBanner() {
             const input = document.getElementById('bannerUpload');
-            if(!input.files[0]) return;
+            const status = document.getElementById('bannerUploadStatus');
+            const file = input.files[0];
+            status.textContent = '';
+            if (!file) { status.textContent = 'Wybierz plik banera.'; return; }
+            if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !/\.(png|jpe?g|webp)$/i.test(file.name)) {
+                status.textContent = 'Wybierz plik PNG, JPG lub WebP.'; return;
+            }
+            if (file.size > 5 * 1024 * 1024) { status.textContent = 'Baner może mieć maksymalnie 5 MB.'; return; }
             const fd = new FormData();
-            fd.append('banner', input.files[0]);
-            await fetch(`${API_URL}/upload-banner`, { method: 'POST', body: fd });
-            loadBanners();
+            fd.append('banner', file);
+            try {
+                const response = await fetch(`${API_URL}/upload-banner`, { method: 'POST', body: fd });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Nie udało się dodać banera.');
+                input.value = '';
+                status.textContent = 'Baner dodany.';
+                await loadBanners();
+            } catch (error) {
+                status.textContent = error.message || 'Nie udało się połączyć z serwerem.';
+            }
         }
 
         async function deleteBanner(id) {
@@ -564,13 +619,107 @@
         }
         async function addLoyaltyCard() { const b = document.getElementById('newCardBarcode').value; const res = await fetch(`${API_URL}/loyalty-cards`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({barcode:b})}); if (!res.ok) alert('Kod karty może zawierać tylko litery, cyfry, kropkę, myślnik i podkreślenie.'); loadLoyaltyCards(); }
         async function deleteLoyaltyCard(b) { await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(b)}`, {method:'DELETE'}); loadLoyaltyCards(); }
+        let employeesCache = [];
         async function loadEmployees() {
             const res = await fetch(`${API_URL}/employees`); const data = await res.json();
-            document.getElementById('employeesTableBody').innerHTML = data.map(e => `<tr><td>${escapeHtml(e.id)}</td><td>${escapeHtml(e.name)}</td><td>${escapeHtml(e.role)}</td><td><span class="badge ${e.active ? 'bg-success' : 'bg-secondary'}">${e.active ? 'Aktywny' : 'Nieaktywny'}</span></td><td>${e.active ? `<button class="btn btn-danger btn-sm" data-employee-id="${escapeHtml(e.id)}">Dezaktywuj</button>` : ''}</td></tr>`).join('');
-            document.getElementById('employeesTableBody').onclick = event => { const button = event.target.closest('[data-employee-id]'); if (button) deleteEmployee(button.dataset.employeeId); };
+            if (!res.ok) throw new Error(data.message || 'Nie udało się pobrać pracowników.');
+            employeesCache = data;
+            document.getElementById('employeesTableBody').innerHTML = data.map(e => `<tr><td>${escapeHtml(e.id)}</td><td>${escapeHtml(e.name)}</td><td>${escapeHtml(e.role)}</td><td><span class="badge ${e.active ? 'bg-success' : 'bg-secondary'}">${e.active ? 'Aktywny' : 'Nieaktywny'}</span></td><td class="d-flex gap-2"><button class="btn btn-outline-primary btn-sm" data-employee-edit="${escapeHtml(e.id)}">Edytuj</button><button class="btn btn-sm ${e.active ? 'btn-outline-danger' : 'btn-outline-success'}" data-employee-toggle="${escapeHtml(e.id)}" data-active="${e.active ? 'true' : 'false'}">${e.active ? 'Dezaktywuj' : 'Aktywuj'}</button></td></tr>`).join('');
+            document.getElementById('employeesTableBody').onclick = event => {
+                const edit = event.target.closest('[data-employee-edit]');
+                const toggle = event.target.closest('[data-employee-toggle]');
+                if (edit) openEditEmployee(edit.dataset.employeeEdit);
+                if (toggle) setEmployeeActive(toggle.dataset.employeeToggle, toggle.dataset.active !== 'true');
+            };
         }
-        async function showAddEmployeeModal() { const n = prompt("Imię:"); const role = prompt("Rola: admin, manager lub cashier", "cashier"); if(!n||!role) return; const p = prompt(role === 'cashier' ? "PIN kasjera (4–8 cyfr):" : "PIN kierownika/admina (6–8 cyfr):"); if(p) { const res = await fetch(`${API_URL}/employees`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:'EMP'+Date.now(), name:n, pin:p, role})}); if (!res.ok) { const error = await res.json(); alert(error.message || 'Nie udało się dodać pracownika.'); } loadEmployees(); } }
-        async function deleteEmployee(id) { if (confirm('Usunąć pracownika?')) { const res = await fetch(`${API_URL}/employees/${encodeURIComponent(id)}`, {method:'DELETE'}); if (!res.ok) alert('Nie udało się usunąć pracownika.'); loadEmployees(); } }
+        function employeePinRules() {
+            const role = document.getElementById('newEmployeeRole').value;
+            const pin = document.getElementById('newEmployeePin');
+            const isCashier = role === 'cashier';
+            pin.minLength = isCashier ? 4 : 6;
+            pin.pattern = isCashier ? '[0-9]{4,8}' : '[0-9]{6,8}';
+            const editing = document.getElementById('addEmployeeForm').dataset.employeeId;
+            const original = employeesCache.find(employee => employee.id === editing);
+            const pinRequired = !editing || (original && original.role !== role);
+            pin.required = Boolean(pinRequired);
+            document.getElementById('newEmployeePinHelp').textContent = editing
+                ? (pinRequired ? 'Zmiana roli wymaga nowego PIN-u: kasjer 4–8 cyfr, kierownik/admin 6–8 cyfr.' : 'Pozostaw puste, aby nie zmieniać PIN-u. Kierownik/admin: 6–8 cyfr; kasjer: 4–8 cyfr.')
+                : (isCashier ? 'Kasjer: 4–8 cyfr.' : 'Kierownik i administrator: 6–8 cyfr.');
+        }
+        document.getElementById('addEmployeeModal').addEventListener('show.bs.modal', event => {
+            if (event.relatedTarget?.hasAttribute('data-bs-target')) resetEmployeeForm();
+        });
+        document.getElementById('addEmployeeModal').addEventListener('hidden.bs.modal', resetEmployeeForm);
+        function resetEmployeeForm() {
+            const form = document.getElementById('addEmployeeForm');
+            form.reset();
+            delete form.dataset.employeeId;
+            document.getElementById('addEmployeeModalLabel').textContent = 'Dodaj pracownika';
+            document.getElementById('saveEmployeeButton').textContent = 'Dodaj pracownika';
+            document.getElementById('newEmployeePin').required = true;
+            document.getElementById('addEmployeeError').classList.add('d-none');
+            employeePinRules();
+        }
+        function openEditEmployee(id) {
+            const employee = employeesCache.find(item => item.id === id);
+            if (!employee) return;
+            const form = document.getElementById('addEmployeeForm');
+            form.dataset.employeeId = employee.id;
+            document.getElementById('newEmployeeName').value = employee.name;
+            document.getElementById('newEmployeeRole').value = employee.role;
+            document.getElementById('newEmployeePin').value = '';
+            document.getElementById('addEmployeeModalLabel').textContent = `Edytuj pracownika: ${employee.name}`;
+            document.getElementById('saveEmployeeButton').textContent = 'Zapisz zmiany';
+            document.getElementById('addEmployeeError').classList.add('d-none');
+            employeePinRules();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('addEmployeeModal')).show();
+        }
+        async function setEmployeeActive(id, active) {
+            const employee = employeesCache.find(item => item.id === id);
+            if (!employee || !confirm(`${active ? 'Aktywować' : 'Dezaktywować'} pracownika ${employee.name}?`)) return;
+            const response = await fetch(`${API_URL}/employees/${encodeURIComponent(id)}`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: employee.name, role: employee.role, active })
+            });
+            const result = await response.json();
+            if (!response.ok) return alert(result.message || 'Nie udało się zmienić statusu pracownika.');
+            await loadEmployees();
+        }
+        document.getElementById('newEmployeeRole').addEventListener('change', event => {
+            employeePinRules();
+        });
+        document.getElementById('addEmployeeForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const errorBox = document.getElementById('addEmployeeError');
+            const saveButton = document.getElementById('saveEmployeeButton');
+            errorBox.classList.add('d-none');
+            saveButton.disabled = true;
+            try {
+                const employeeId = form.dataset.employeeId;
+                const payload = {
+                    name: document.getElementById('newEmployeeName').value.trim(),
+                    role: document.getElementById('newEmployeeRole').value
+                };
+                const pin = document.getElementById('newEmployeePin').value;
+                if (pin) payload.pin = pin;
+                if (!employeeId) payload.id = `EMP${Date.now()}`;
+                const response = await fetch(`${API_URL}/employees${employeeId ? `/${encodeURIComponent(employeeId)}` : ''}`, {
+                    method: employeeId ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Nie udało się dodać pracownika.');
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('addEmployeeModal')).hide();
+                await loadEmployees();
+            } catch (error) {
+                document.getElementById('addEmployeeError').textContent = error.message || 'Nie udało się połączyć z serwerem.';
+                document.getElementById('addEmployeeError').classList.remove('d-none');
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
                 async function loadSettings() {
                     const res = await fetch(`${API_URL}/settings`);
                     const data = await res.json();
