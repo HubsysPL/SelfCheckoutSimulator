@@ -65,7 +65,7 @@
                     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addProductModal">Dodaj Produkt</button>
                 </div>
                 <table class="table table-hover">
-                    <thead><tr><th>Kod</th><th>Nazwa</th><th>Cena</th><th>Kategoria</th><th>Wiek</th><th>Akcje</th></tr></thead>
+                    <thead><tr><th>Kod</th><th>Nazwa</th><th>Cena brutto</th><th>VAT</th><th>Kategoria</th><th>Wiek</th><th>Akcje</th></tr></thead>
                     <tbody id="productsTableBody"></tbody>
                 </table>
             </div>
@@ -110,13 +110,15 @@
                 <div class="mb-3">
                     <h3>Komunikaty głosowe</h3>
                     <p class="text-muted mb-0">Odsłuchaj komunikat, wgraj własne nagranie lub przywróć wersję domyślną. Obsługiwane formaty: MP3, WAV, OGG i M4A (maks. 10 MB).</p>
+                    <p class="small text-muted">Wybierz moment odtwarzania dla każdego nagrania. Każde zdarzenie może uruchamiać jeden komunikat. Zapisane ustawienia będą stosowane przez wszystkie kasy przy kolejnych zdarzeniach.</p>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
-                        <thead><tr><th>Komunikat</th><th>Status</th><th>Odsłuch</th><th>Własne nagranie</th><th>Akcje</th></tr></thead>
+                        <thead><tr><th>Komunikat</th><th>Status</th><th>Odtwarzaj, gdy…</th><th>Odsłuch</th><th>Własne nagranie</th><th>Akcje</th></tr></thead>
                         <tbody id="voiceMessagesTableBody"></tbody>
                     </table>
                 </div>
+                <button class="btn btn-primary mb-3" onclick="saveVoiceTriggers()">Zapisz momenty odtwarzania</button>
                 <div id="voiceMessageStatus" class="small" role="status"></div>
             </div>
 
@@ -174,22 +176,27 @@
                                 <div class="col-md-6">
                                     <label class="form-label">Nazwa Sklepu</label>
                                     <input type="text" class="form-control" id="settingStoreName" placeholder="np. Demo Market">
+                                    <div class="form-text">Nazwa demonstracyjnego sklepu wyświetlana na paragonie.</div>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label">NIP</label>
                                     <input type="text" class="form-control" id="settingNip" placeholder="000-000-00-00">
+                                    <div class="form-text">Przykładowy NIP sklepu drukowany na paragonie symulatora.</div>
                                 </div>
                                 <div class="col-12">
                                     <label class="form-label">Adres (widoczny na paragonie)</label>
                                     <input type="text" class="form-control" id="settingAddress" placeholder="ul. Przykładowa 1, 00-000 Miasto">
+                                    <div class="form-text">Dowolny, przykładowy adres symulowanego sklepu — zostanie wydrukowany pod jego nazwą.</div>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label">Waluta</label>
                                     <input type="text" class="form-control" id="settingCurrency" value="zł">
+                                    <div class="form-text">Symbol waluty używany w ekranach symulatora, np. zł.</div>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label">VAT Domyślny (%)</label>
-                                    <input type="number" class="form-control" id="settingDefaultVat" value="23">
+                                    <label class="form-label">Domyślna stawka VAT</label>
+                                    <select class="form-select" id="settingDefaultVat"><option value="23">23%</option><option value="8">8%</option><option value="5">5%</option><option value="0">0%</option></select>
+                                    <div class="form-text">Podpowiedź używana przy dodawaniu produktów. Każdy produkt może mieć własną stawkę używaną do wyliczenia PTU na paragonie.</div>
                                 </div>
                                 <div class="col-12 mt-4">
                                     <button type="button" class="btn btn-success p-3 w-100" onclick="saveSettings()">💾 ZAPISZ WSZYSTKIE USTAWIENIA</button>
@@ -200,11 +207,21 @@
                     <div class="col-md-4">
                         <div class="card p-4 mb-3">
                             <h5>Branding</h5>
+                            <p class="small text-muted">Logo ekranów symulatora i paragonu. Najlepiej użyć czytelnego, kwadratowego pliku PNG.</p>
                             <div class="text-center mb-3">
                                 <img id="currentLogoPreview" src="" class="logo-preview mb-2" style="max-height: 100px;">
                             </div>
                             <input type="file" class="form-control mb-2" id="logoUploadInput">
                             <button type="button" class="btn btn-primary w-100" onclick="uploadLogo()">Zmień Logo</button>
+                        </div>
+                        <div class="card p-4 mb-3">
+                            <h5>Dodawanie kolejnych kas</h5>
+                            <p class="small text-muted">Każda kasa to osobna instancja aplikacji połączona z serwerem sklepu. Każda potrzebuje własnego, niepowtarzalnego ID POS.</p>
+                            <p class="small mb-1"><strong>Windows PowerShell</strong></p>
+                            <pre class="small bg-light p-2 mb-2"><code>$env:SERVER_URL = "http://ADRES_SERWERA:3000"<br>$env:POS_ID = "POS-02"<br>npm start</code></pre>
+                            <p class="small mb-1"><strong>Linux</strong></p>
+                            <pre class="small bg-light p-2 mb-2"><code>SERVER_URL=http://ADRES_SERWERA:3000 POS_ID=POS-02 ./SelfCheckoutSimulator</code></pre>
+                            <p class="small text-muted mb-0">Użyj innego ID dla kolejnych urządzeń (POS-03, POS-04…). W sieciowym trybie pracy podłącz każdą kasę do serwera przez zaufany VPN. Adres serwera i ID ustawia się przy uruchamianiu kasy; ten panel pokazuje zgłoszone urządzenia.</p>
                         </div>
                         <div class="card p-4 border-danger">
                             <h5 class="text-danger">Strefa Niebezpieczna</h5>
@@ -260,13 +277,15 @@
                         <div class="card" data-role-admin>
                             <div class="card-header">Aktualizacja</div>
                             <div class="card-body">
-                <p id="updateStatus" class="mb-2">Wersja aplikacji: <span id="appVersion">—</span></p>
+                <p id="updateStatus" class="mb-2">Wersja aplikacji / serwera: <span id="appVersion">Ładowanie…</span></p>
+                <p class="small text-muted">W przeglądarce można sprawdzić, czy na GitHubie pojawiła się nowsza wersja, ale nie da się z niej zainstalować aktualizacji. W aplikacji desktopowej instalacja dotyczy tej kasy. Aby wysłać aktualizację do wszystkich kas online, użyj przycisku w tabeli „Stan kas POS”.</p>
                 <button id="checkUpdatesButton" class="btn btn-outline-primary w-100" onclick="checkUpdates()">Sprawdź aktualizacje</button>
                 <div id="updateInfo" class="mt-2" style="display:none;">
                     <p id="updateMessage" class="alert alert-info mb-2"></p>
                     <button id="downloadUpdateButton" class="btn btn-success w-100" onclick="downloadUpdate()" style="display:none;">Pobierz aktualizację</button>
                     <button id="installUpdateButton" class="btn btn-success w-100" onclick="installUpdate()" style="display:none;">Uruchom ponownie i zainstaluj</button>
                 </div>
+                <div id="adminRolloutStatus" class="alert alert-secondary mt-2 mb-0" style="display:none" role="status"></div>
                             </div>
                         </div>
                     </div>
@@ -291,6 +310,8 @@
                             <div class="col-md-6">
                                 <label class="form-label">Kategoria</label><input type="text" class="form-control mb-2" name="category" list="categorySuggestions" required><datalist id="categorySuggestions"></datalist>
                                 <label class="form-label">Jednostka</label><select class="form-select mb-2" name="unit"><option value="szt.">szt.</option><option value="kg">kg</option></select>
+                                <label class="form-label">Stawka VAT</label><select class="form-select mb-2" name="vatRate" id="productVatRate"><option value="23">23%</option><option value="8">8%</option><option value="5">5%</option><option value="0">0%</option></select>
+                                <div class="form-text mb-2">Cena produktu jest ceną brutto. Wybrana stawka posłuży do demonstracyjnego wyliczenia PTU na paragonie.</div>
                                 <label class="form-label">Ograniczenie wieku</label><select class="form-select mb-2" name="minimumAge"><option value="">Bez ograniczenia wieku</option><option value="18">Wymagaj 18+</option></select>
                                 <label class="form-label">Zdjęcie</label><input type="file" class="form-control" id="productImageInput">
                             </div>
@@ -307,6 +328,100 @@
         const API_URL = '/api';
         let currentPin = "";
         let currentAdminRole = 'admin';
+        let adminPosId = null;
+        let adminPosVersion = '—';
+        let adminPendingUpdateId = null;
+        let adminUpdateRunning = false;
+        async function initializeAdminVersionAndHeartbeat() {
+            try {
+                if (window.desktopAPI?.getVersion) {
+                    adminPosVersion = await window.desktopAPI.getVersion();
+                    adminPosId = await window.desktopAPI.getPosId?.();
+                } else {
+                    const response = await fetch(`${API_URL}/system/status`);
+                    const status = await response.json();
+                    adminPosVersion = status.version || '—';
+                }
+                document.getElementById('appVersion').textContent = adminPosVersion;
+                if (adminPosId) {
+                    await sendAdminPosHeartbeat();
+                    if (!window.adminPosHeartbeatInterval) window.adminPosHeartbeatInterval = setInterval(sendAdminPosHeartbeat, 5000);
+                    window.desktopAPI?.onUpdateState?.(handleAdminManagedUpdateState);
+                }
+            } catch (error) {
+                document.getElementById('appVersion').textContent = 'Nieznana';
+            }
+        }
+        async function sendAdminPosHeartbeat() {
+            if (!adminPosId) return;
+            try {
+                const response = await fetch(`${API_URL}/pos/heartbeat`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-POS-ID': adminPosId },
+                    body: JSON.stringify({ posId: adminPosId, version: adminPosVersion, state: adminUpdateRunning ? 'maintenance' : 'admin', stage: 'Panel administratora' })
+                });
+                const data = await response.json();
+                if (data.command && !adminPendingUpdateId) runAdminManagedUpdate(data.command.id);
+            } catch (error) {}
+        }
+        async function reportAdminManagedUpdate(state, stage, progress = 0) {
+            const box = document.getElementById('adminRolloutStatus');
+            box.style.display = 'block';
+            box.className = `alert ${state === 'failed' ? 'alert-danger' : 'alert-info'} mt-2 mb-0`;
+            box.textContent = `${stage}${state === 'downloading' ? ` (${Math.round(progress)}%)` : ''}`;
+            if (!adminPendingUpdateId) return;
+            await fetch(`${API_URL}/pos/update/progress`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-POS-ID': adminPosId },
+                body: JSON.stringify({ updateId: adminPendingUpdateId, posId: adminPosId, state, stage, progress, version: adminPosVersion })
+            }).catch(() => {});
+        }
+        async function runAdminManagedUpdate(updateId) {
+            adminPendingUpdateId = updateId;
+            adminUpdateRunning = true;
+            if (!window.desktopAPI?.checkUpdates || !window.desktopAPI?.downloadUpdate) {
+                await reportAdminManagedUpdate('failed', 'Ta kasa nie obsługuje aktualizacji automatycznej.');
+                adminUpdateRunning = false;
+                return;
+            }
+            await reportAdminManagedUpdate('maintenance', 'Kasa przechodzi w tryb serwisowy.');
+            await reportAdminManagedUpdate('checking', 'Sprawdzanie aktualizacji…');
+            const result = await window.desktopAPI.checkUpdates();
+            if (!result?.success) {
+                await reportAdminManagedUpdate('failed', `Nie udało się sprawdzić aktualizacji: ${result?.message || 'błąd połączenia'}`);
+                adminUpdateRunning = false;
+                adminPendingUpdateId = null;
+            } else if (!result.updateAvailable) {
+                await reportAdminManagedUpdate('not-needed', 'Ta kasa ma już najnowszą wersję.');
+                adminUpdateRunning = false;
+                adminPendingUpdateId = null;
+            } else {
+                await reportAdminManagedUpdate('downloading', 'Pobieranie aktualizacji…', 0);
+                const download = await window.desktopAPI.downloadUpdate();
+                if (!download?.success) {
+                    await reportAdminManagedUpdate('failed', `Nie udało się pobrać aktualizacji: ${download?.message || 'błąd połączenia'}`);
+                    adminUpdateRunning = false;
+                    adminPendingUpdateId = null;
+                }
+            }
+        }
+        async function handleAdminManagedUpdateState(update) {
+            if (!adminPendingUpdateId) return;
+            if (update.state === 'checking') await reportAdminManagedUpdate('checking', 'Sprawdzanie aktualizacji…');
+            if (update.state === 'downloading') await reportAdminManagedUpdate('downloading', 'Pobieranie aktualizacji…', update.percent || 0);
+            if (update.state === 'downloaded') {
+                await reportAdminManagedUpdate('restarting', 'Aktualizacja pobrana. Kasa uruchomi się ponownie.', 100);
+                window.setTimeout(() => window.desktopAPI?.installUpdate?.(), 500);
+            }
+            if (update.state === 'not-available') {
+                await reportAdminManagedUpdate('not-needed', 'Ta kasa ma już najnowszą wersję.');
+                adminUpdateRunning = false;
+                adminPendingUpdateId = null;
+            }
+            if (update.state === 'error') {
+                await reportAdminManagedUpdate('failed', `Błąd aktualizacji: ${update.message || 'nieznany błąd'}`);
+                adminUpdateRunning = false;
+                adminPendingUpdateId = null;
+            }
+        }
         function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[character]); }
         if (window.desktopAPI?.getVersion) {
             window.desktopAPI.getVersion().then(version => {
@@ -453,14 +568,24 @@
             document.getElementById('updateInfo').style.display = 'block';
             document.getElementById('updateMessage').textContent = 'Sprawdzanie dostępności aktualizacji…';
             document.getElementById('checkUpdatesButton').disabled = true;
-            if (!window.desktopAPI?.checkUpdates) {
+            try {
+                if (window.desktopAPI?.checkUpdates) {
+                    const result = await window.desktopAPI.checkUpdates();
+                    if (!result.success) showUpdateState({ state: 'error', message: result.message });
+                    else if (!result.updateAvailable) showUpdateState({ state: 'not-available' });
+                    return;
+                }
+                const response = await fetch(`${API_URL}/system/update-check`);
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.message || 'Nie udało się połączyć z GitHubem.');
+                showUpdateState(result.updateAvailable
+                    ? { state: 'browser-available', version: result.latestVersion, releaseUrl: result.releaseUrl }
+                    : { state: 'browser-current', version: result.currentVersion });
+            } catch (error) {
+                showUpdateState({ state: 'error', message: error.message || 'Nie udało się sprawdzić aktualizacji.' });
+            } finally {
                 document.getElementById('checkUpdatesButton').disabled = false;
-                showUpdateState({ state: 'error', message: 'Aktualizacje są dostępne po uruchomieniu aplikacji desktopowej.' });
-                return;
             }
-            const result = await window.desktopAPI.checkUpdates();
-            document.getElementById('checkUpdatesButton').disabled = false;
-            if (!result.success) showUpdateState({ state: 'error', message: result.message });
         }
 
         async function downloadUpdate() {
@@ -480,6 +605,8 @@
             install.style.display = 'none';
             if (update.state === 'checking') message.textContent = 'Sprawdzanie dostępności aktualizacji…';
             if (update.state === 'not-available') message.textContent = 'Aplikacja jest aktualna.';
+            if (update.state === 'browser-current') message.textContent = `Wersja ${update.version} jest aktualna. Ten panel działa w przeglądarce — można tu sprawdzić wersję, ale nie zainstalować aktualizacji.`;
+            if (update.state === 'browser-available') message.innerHTML = `Dostępna wersja ${escapeHtml(update.version)}. <a href="${escapeHtml(update.releaseUrl)}" target="_blank" rel="noopener">Szczegóły wydania</a>. Z przeglądarki nie można zainstalować aktualizacji; użyj aplikacji desktopowej lub uruchom wdrożenie kas online.`;
             if (update.state === 'available') { message.textContent = `Dostępna wersja ${update.version}.`; download.style.display = 'block'; }
             if (update.state === 'downloading') message.textContent = `Pobieranie aktualizacji: ${update.percent}%`;
             if (update.state === 'downloaded') { message.textContent = `Wersja ${update.version} jest gotowa do instalacji.`; install.style.display = 'block'; }
@@ -494,7 +621,7 @@
             const categories = [...new Set(data.map(p => p.category))];
             document.getElementById('categorySuggestions').innerHTML = categories.map(c => `<option value="${escapeHtml(c)}">`).join('');
             document.getElementById('productsTableBody').innerHTML = data.map(p => `
-                <tr><td>${escapeHtml(p.barcode)}</td><td>${escapeHtml(p.name)}</td><td>${Number(p.price).toFixed(2)} zł</td><td>${escapeHtml(p.category)}</td><td>${p.minimumAge ? `${Number(p.minimumAge)}+` : '—'}</td><td><button class="btn btn-danger btn-sm" data-product-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>
+                <tr><td>${escapeHtml(p.barcode)}</td><td>${escapeHtml(p.name)}</td><td>${Number(p.price).toFixed(2)} zł</td><td>${Number(p.vatRate ?? 23)}%</td><td>${escapeHtml(p.category)}</td><td>${p.minimumAge ? `${Number(p.minimumAge)}+` : '—'}</td><td><button class="btn btn-danger btn-sm" data-product-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>
             `).join('');
             document.getElementById('productsTableBody').onclick = event => { const button = event.target.closest('[data-product-barcode]'); if (button) deleteProduct(button.dataset.productBarcode); };
         }
@@ -552,6 +679,7 @@
                 <tr>
                     <td>${message.label}</td>
                     <td><span class="badge ${message.custom ? 'bg-primary' : 'bg-secondary'}">${message.custom ? 'Własne nagranie' : 'Domyślne'}</span></td>
+                    <td><select class="form-select form-select-sm voice-trigger" data-message-id="${message.id}" aria-label="Kiedy odtwarzać: ${escapeHtml(message.label)}"><option value="">Nie odtwarzaj automatycznie</option>${Object.entries(VOICE_TRIGGER_LABELS).map(([id,label]) => `<option value="${id}" ${message.trigger === id ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
                     <td><button class="btn btn-outline-primary btn-sm" onclick="previewVoiceMessage('${message.id}')">▶ Odsłuchaj</button></td>
                     <td><input type="file" class="form-control form-control-sm" id="voiceFile-${message.id}" accept=".mp3,.wav,.ogg,.m4a,audio/*" aria-label="Wybierz nagranie: ${message.label}"></td>
                     <td class="text-nowrap">
@@ -559,6 +687,23 @@
                         <button class="btn btn-outline-secondary btn-sm" onclick="resetVoiceMessage('${message.id}')" ${message.custom ? '' : 'disabled'}>Przywróć domyślne</button>
                     </td>
                 </tr>`).join('');
+        }
+
+        const VOICE_TRIGGER_LABELS = {
+            'start-screen': 'Ekran startowy — prośba o zeskanowanie',
+            'loyalty-card-scanned': 'Zeskanowanie karty lojalnościowej',
+            'quantity-required': 'Otwarcie wyboru ilości produktu',
+            'assistance-requested': 'Wezwanie pomocy',
+            'payment-selected': 'Przejście do płatności',
+            'sale-completed': 'Zakończenie sprzedaży'
+        };
+        async function saveVoiceTriggers() {
+            const triggers = Object.fromEntries([...document.querySelectorAll('.voice-trigger')].map(select => [select.dataset.messageId, select.value]));
+            const response = await fetch(`${API_URL}/voice-messages/triggers`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ triggers }) });
+            const result = await response.json();
+            if (!response.ok) return setVoiceMessageStatus(result.message || 'Nie udało się zapisać ustawień odtwarzania.', true);
+            setVoiceMessageStatus('Momenty odtwarzania zapisane. Kasy zastosują je przy kolejnych zdarzeniach.');
+            await loadVoiceMessages();
         }
 
         function previewVoiceMessage(id) {
@@ -603,13 +748,18 @@
             }
             const data = Object.fromEntries(new FormData(form));
             data.price = parseFloat(data.price);
+            data.vatRate = Number(data.vatRate);
             data.weight = data.unit === 'kg';
             data.minimumAge = data.minimumAge ? Number(data.minimumAge) : null;
             if (imagePath) data.imagePath = imagePath;
-            await fetch(`${API_URL}/products`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
+            const response = await fetch(`${API_URL}/products`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
+            if (!response.ok) { const result = await response.json(); alert(result.message || 'Nie udało się zapisać produktu.'); return; }
             bootstrap.Modal.getInstance(document.getElementById('addProductModal')).hide();
             loadProducts();
         }
+        document.getElementById('addProductModal').addEventListener('show.bs.modal', () => {
+            document.getElementById('productVatRate').value = document.getElementById('settingDefaultVat').value || '23';
+        });
 
         async function deleteProduct(b) { if(confirm('Usunąć?')) { await fetch(`${API_URL}/products/${b}`, {method:'DELETE'}); loadProducts(); } }
         async function loadLoyaltyCards() { 
@@ -727,7 +877,7 @@
                     document.getElementById('settingNip').value = data.nip || "";
                     document.getElementById('settingAddress').value = data.address || "";
                     document.getElementById('settingCurrency').value = data.currency || "zł";
-                    document.getElementById('settingDefaultVat').value = data.defaultVat || 23;
+                    document.getElementById('settingDefaultVat').value = data.defaultVat ?? 23;
                     document.getElementById('currentLogoPreview').src = (data.logoPath || '/assets/self-checkout.svg') + '?t=' + Date.now();
                 }
         
@@ -783,6 +933,7 @@
         }
 
         initNumpad();
+        initializeAdminVersionAndHeartbeat();
         restoreAdminSession();
     </script>
 </body>

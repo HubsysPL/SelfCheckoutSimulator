@@ -1,8 +1,8 @@
 {
   "name": "symulator-kasy",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Self Checkout Simulator — configurable self-checkout environment for demos and learning.",
-  "desktopName": "Self Checkout Simulator",
+  "desktopName": "pl.hubsys.selfcheckoutsimulator.desktop",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -57,7 +57,7 @@
     },
     "linux": {
       "target": "AppImage",
-      "icon": "assets/self-checkout.png",
+      "icon": "assets/linux-icons",
       "syncDesktopName": true,
       "category": "Utility"
     },

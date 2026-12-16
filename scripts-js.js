@@ -16,6 +16,7 @@ let updateRequested = false;
 let pendingUpdateCommandId = null;
 let managedUpdateRunning = false;
 let buyerNipDraft = '';
+let voiceTriggerMap = {};
 
 let barcodeFocusInterval;
 const barcodeInput = document.getElementById('barcodeInput');
@@ -39,13 +40,16 @@ async function init() {
     const versionPromise = window.desktopAPI?.getVersion?.();
     versionPromise?.then(version => { posVersion = version; }).catch(() => {});
     await loadSettings();
+    await loadVoiceTriggerMap();
     await loadBanners();
+    playVoiceEvent('start-screen');
     startBarcodeFocusInterval();
     startBannerCycle();
     startSystemCheck(); 
     
     // Auto-refresh banners every 60 seconds
     setInterval(loadBanners, 60000);
+    setInterval(loadVoiceTriggerMap, 60000);
     setInterval(sendPosHeartbeat, 5000);
     sendPosHeartbeat();
     window.desktopAPI?.onUpdateState?.(handleManagedUpdateState);
@@ -254,6 +258,7 @@ function showStartScreen() {
         cart.loyaltyCardCode = null;
         cart.loyaltyCardMessage = null;
         buyerNipDraft = '';
+        playVoiceEvent('start-screen');
         updateDisplay();
         document.getElementById('productsList').innerHTML = '';
         loadSettings(); 
@@ -261,7 +266,7 @@ function showStartScreen() {
 }
 
 function pomocPlay() {
-    playAudio('poczekaj-na-pomoc');
+    playVoiceEvent('assistance-requested');
     showAlert('WEZWANO POMOC! Proszę czekać na asystenta.', 'error');
 }
 
@@ -297,6 +302,20 @@ function playAudio(id) {
     }
 }
 
+async function loadVoiceTriggerMap() {
+    try {
+        const response = await fetch(`${API_URL}/voice-messages`);
+        if (!response.ok) return;
+        const messages = await response.json();
+        voiceTriggerMap = Object.fromEntries(messages.filter(message => message.trigger).map(message => [message.trigger, message.id]));
+    } catch (error) {}
+}
+
+function playVoiceEvent(event) {
+    const messageId = voiceTriggerMap[event];
+    if (messageId) playAudio(messageId);
+}
+
 // --- Cart Logic ---
 
 function addToCart(product, quantity) {
@@ -307,6 +326,7 @@ function addToCart(product, quantity) {
     }
 
     if (cart.length === 0) activeSaleId = createSaleId();
+    cart.currentQuote = null;
     const existingIndex = cart.findIndex(item => item.barcode === product.barcode);
 
     if (existingIndex > -1) {
@@ -324,6 +344,7 @@ function addToCart(product, quantity) {
 }
 
 function removeFromCart(index) {
+    cart.currentQuote = null;
     cart.splice(index, 1);
     if (cart.length === 0) activeSaleId = null;
     updateDisplay();
@@ -356,9 +377,10 @@ function updateDisplay() {
     let totalSavings = 0;
 
     cartList.innerHTML = cart.map((item, index) => {
+        const quoteItem = cart.currentQuote?.items?.find(quoted => quoted.barcode === item.barcode);
         const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
-        const price = promoActive ? item.promotionPrice : item.price;
-        const lineTotal = item.quantity * price;
+        const price = quoteItem ? quoteItem.unitPrice : (promoActive ? item.promotionPrice : item.price);
+        const lineTotal = quoteItem ? quoteItem.lineTotal : item.quantity * price;
         total += lineTotal;
 
         if (promoActive) {
@@ -389,6 +411,8 @@ function updateDisplay() {
         `;
     }).join('');
 
+    if (cart.currentQuote) totalSavings = cart.currentQuote.savings || 0;
+
     totalAmount.textContent = `${total.toFixed(2)} zł`;
     
     const savingsEl = document.getElementById('savingsAmount');
@@ -417,6 +441,7 @@ async function scanBarcode() {
 
         if (data.success) {
             if (data.isLoyaltyCard) {
+                cart.currentQuote = null;
                 cart.hasLoyaltyCard = true;
                 cart.loyaltyCardCode = barcode;
                 cart.loyaltyCardMessage = data.message;
@@ -435,7 +460,7 @@ async function scanBarcode() {
                 } catch (e) { console.error('Failed to sync promos:', e); }
 
                 showAlert('Karta lojalnościowa zaakceptowana', 'success');
-                playAudio('karta-zostala-zeskanowana');
+                playVoiceEvent('loyalty-card-scanned');
                 updateDisplay();
             } else {
                 const product = data.product;
@@ -448,7 +473,6 @@ async function scanBarcode() {
             }
         } else {
             showAlert('Nieznany kod!', 'error');
-            playAudio('poczekaj-na-pomoc'); 
         }
     } catch (err) {
         showAlert('Błąd serwera', 'error');
@@ -534,6 +558,7 @@ function showQuantityModal(idx) {
     document.getElementById('quantityProductName').textContent = cart[idx].name;
     document.getElementById('quantityInput').value = cart[idx].quantity;
     document.getElementById('quantityModal').classList.add('show');
+    playVoiceEvent('quantity-required');
 }
 function appendToQuantity(v) { document.getElementById('quantityInput').value += v; }
 function clearQuantity() { document.getElementById('quantityInput').value = ''; }
@@ -542,6 +567,7 @@ function confirmQuantity() {
     const val = document.getElementById('quantityInput').value.replace(',', '.');
     const q = parseFloat(val);
     if (q > 0) {
+        cart.currentQuote = null;
         cart[currentQtyIdx].quantity = q;
         updateDisplay();
         cancelQuantity();
@@ -550,17 +576,25 @@ function confirmQuantity() {
 
 // --- Payment & Receipt ---
 
-function showPaymentModal() {
+async function showPaymentModal() {
     if (cart.length === 0) return showAlert('Koszyk jest pusty', 'error');
     const pendingAgeCheck = cart.find(item => item.minimumAge && !item.ageApprovalId);
     if (pendingAgeCheck) return showAgeVerification(pendingAgeCheck);
-    playAudio('wybierz-metode-platnosci');
-    
-    let total = 0;
-    cart.forEach(item => {
-        const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
-        total += item.quantity * (promoActive ? item.promotionPrice : item.price);
-    });
+    playVoiceEvent('payment-selected');
+    let quote;
+    try {
+        const response = await fetch(`${API_URL}/transaction/quote`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: cart.map(item => ({ barcode: item.barcode, quantity: item.quantity })), loyaltyCardCode: cart.loyaltyCardCode })
+        });
+        quote = await response.json();
+        if (!response.ok || !quote.success) throw new Error(quote.message || 'Nie udało się podliczyć koszyka.');
+        cart.currentQuote = quote;
+        updateDisplay();
+    } catch (error) {
+        return showAlert(error.message || 'Brak połączenia z serwerem sklepu.', 'error');
+    }
+    const total = quote.total;
 
     const modal = document.getElementById('paymentModal');
     modal.innerHTML = `
@@ -651,13 +685,17 @@ async function processPayment(method) {
         return;
     }
     
-    let total = 0;
     const items = cart.map(item => {
         const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
         const price = promoActive ? item.promotionPrice : item.price;
-        total += item.quantity * price;
         return { ...item, finalPrice: price };
     });
+    let total = cart.currentQuote?.total;
+    if (!Number.isFinite(total)) {
+        showLoading('paymentLoading', false);
+        showAlert('Odświeżono wycenę. Otwórz ponownie wybór płatności.', 'error');
+        return;
+    }
 
     try {
         const response = await fetch(`${API_URL}/transaction`, {
@@ -666,16 +704,23 @@ async function processPayment(method) {
             body: JSON.stringify({ items, total, method, buyerNip, loyaltyCardCode: cart.loyaltyCardCode, posId: POS_ID, saleId: activeSaleId, date: new Date().toISOString() })
         });
         const result = await response.json();
+        if (response.status === 409 && result.priceChanged) {
+            cart.currentQuote = result;
+            closePaymentModal();
+            updateDisplay();
+            showAlert('Cena zmieniła się przed płatnością. Sprawdź zaktualizowaną sumę i otwórz płatność ponownie.', 'error');
+            return;
+        }
         if (!response.ok || !result.success) throw new Error(result.message || 'Nie udało się zapisać transakcji.');
         total = result.total;
         for (const soldItem of result.items || []) {
             const cartItem = cart.find(item => item.barcode === soldItem.barcode);
-            if (cartItem) cartItem.finalPrice = soldItem.unitPrice;
+            if (cartItem) { cartItem.finalPrice = soldItem.unitPrice; cartItem.finalLineTotal = soldItem.lineTotal; cartItem.vatRate = soldItem.vatRate; }
         }
         
         await new Promise(r => setTimeout(r, 1000));
         closePaymentModal();
-        showReceipt(total, method, buyerNip);
+        showReceipt(total, method, buyerNip, result.vatSummary || [], result.loyaltyCardCode || '', result.savings || 0);
     } catch (e) {
         showAlert(e.message || 'Błąd płatności', 'error');
     } finally {
@@ -709,7 +754,7 @@ function confirmBlik() {
     else showAlert('Wpisz 6 cyfr', 'error');
 }
 
-function showReceipt(total, method, buyerNip = '') {
+function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardCode = '', savings = 0) {
     const dateEl = document.getElementById('receiptDate');
     dateEl.textContent = new Date().toLocaleString();
     
@@ -719,10 +764,11 @@ function showReceipt(total, method, buyerNip = '') {
         const price = Number.isFinite(item.finalPrice) ? item.finalPrice : (promoActive ? item.promotionPrice : item.price);
         const quantity = item.weight ? item.quantity.toFixed(3) : item.quantity;
         const unit = item.unit || (item.weight ? 'kg' : 'szt.');
+        const lineTotal = Number.isFinite(item.finalLineTotal) ? item.finalLineTotal : Number((item.quantity * price).toFixed(2));
         return `
-            <div class="receipt-item" style="display:flex; justify-content:space-between; font-family:monospace; font-size:0.9em;">
-                <span>${escapeHtml(item.name.substring(0,20))}</span>
-                <span>${quantity} ${escapeHtml(unit)} × ${price.toFixed(2)} zł</span>
+            <div class="receipt-item" style="display:grid;grid-template-columns:1fr auto;gap:8px;font-family:monospace;font-size:0.9em;">
+                <span>${escapeHtml(item.name.substring(0,20))}<br>${quantity} ${escapeHtml(unit)} × ${price.toFixed(2)} zł (${Number(item.vatRate ?? 23)}%)</span>
+                <strong style="text-align:right;white-space:nowrap">${lineTotal.toFixed(2)} zł</strong>
             </div>
         `;
     }).join('') + `
@@ -730,12 +776,15 @@ function showReceipt(total, method, buyerNip = '') {
             <span>SUMA:</span>
             <span>${total.toFixed(2)} zł</span>
         </div>
+        ${vatSummary.length ? `<div style="border-top:1px dashed #000; margin-top:8px; padding-top:5px; font-size:.78em"><strong>PTU według stawek VAT</strong>${vatSummary.map(row => `<div style="display:flex;justify-content:space-between"><span>${Number(row.rate)}% · netto ${Number(row.net).toFixed(2)} zł · PTU ${Number(row.tax).toFixed(2)} zł</span><span>${Number(row.gross).toFixed(2)} zł</span></div>`).join('')}</div>` : ''}
+        ${loyaltyCardCode ? `<div style="margin-top:5px;font-size:.85em">Karta lojalnościowa: ${escapeHtml(loyaltyCardCode)}</div>` : ''}
+        ${savings > 0 ? `<div style="margin-top:3px;font-size:.9em;font-weight:bold">Zaoszczędzono: ${Number(savings).toFixed(2)} zł</div>` : ''}
         ${buyerNip ? `<div style="margin-top:5px;font-size:.85em">NIP nabywcy: ${buyerNip}</div>` : ''}
         <div style="margin-top:5px; font-size:0.8em; text-align:right;">Metoda: ${method}</div>
     `;
     
     document.getElementById('receiptModal').classList.add('show');
-    playAudio('dziekuje-zapraszam-ponownie');
+    playVoiceEvent('sale-completed');
 }
 
 function closeReceiptModal() {

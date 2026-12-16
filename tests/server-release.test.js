@@ -66,6 +66,7 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((await request('/scripts-js.js')).status, 200);
     const posScript = await (await request('/scripts-js.js')).text();
     for (const feature of ['minimumAge', 'buyerNip', 'activeSaleId', 'reportManagedUpdate', 'item.unit || (item.weight ? \'kg\' : \'szt.\')']) assert.ok(posScript.includes(feature), `POS behavior includes ${feature}`);
+    for (const feature of ['/transaction/quote', 'finalLineTotal', 'Karta lojalnościowa:', 'Zaoszczędzono:']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
     assert.equal((await request('/api/system/status')).headers.get('x-frame-options'), 'DENY');
 
     const blockedWrite = await json('/api/products', { method: 'POST', body: { barcode: 'X', name: 'No', price: 1, category: 'x' } });
@@ -92,7 +93,7 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(initialProducts.some(product => product.minimumAge === 18));
     const productSave = await json('/api/products', {
         method: 'POST', cookie: currentAdmin,
-        body: { barcode: 'TEST-ITEM', name: 'Produkt testowy', price: 4.25, category: 'test', unit: 'szt.', minimumAge: null }
+        body: { barcode: 'TEST-ITEM', name: 'Produkt testowy', price: 4.25, category: 'test', unit: 'szt.', minimumAge: null, vatRate: 0 }
     });
     assert.equal(productSave.response.status, 200);
     assert.equal((await json('/api/scan/TEST-ITEM')).data.product.name, 'Produkt testowy');
@@ -173,6 +174,17 @@ test('release smoke: core server features and authorization', async () => {
     });
     assert.equal(crossPosAttempt.response.status, 403, 'age approvals are tied to the originating POS');
 
+    const quote = await json('/api/transaction/quote', { method: 'POST', body: {
+        items: [{ barcode: '9788383800714', quantity: 1, ageApprovalId: ageCheck.data.approvalId }, { barcode: 'TEST-ITEM', quantity: 2 }], loyaltyCardCode: 'CARD-TEST'
+    } });
+    assert.equal(quote.response.status, 200);
+    assert.equal(quote.data.total, 46.99);
+    assert.equal(quote.data.savings, 16.5);
+    const changedPrice = await request('/api/transaction', {
+        method: 'POST', headers: { 'X-POS-ID': 'POS-01' },
+        body: { items: [{ barcode: 'TEST-ITEM', quantity: 2 }], total: 18.9, method: 'KARTA', loyaltyCardCode: 'CARD-TEST', posId: 'POS-01' }
+    });
+    assert.equal(changedPrice.status, 409, 'server refuses to charge a stale cart total');
     const transaction = await json('/api/transaction', {
         method: 'POST', headers: { 'X-POS-ID': 'POS-01' },
         body: {
@@ -180,11 +192,15 @@ test('release smoke: core server features and authorization', async () => {
                 { barcode: '9788383800714', quantity: 1, ageApprovalId: ageCheck.data.approvalId },
                 { barcode: 'TEST-ITEM', quantity: 2 }
             ],
-            total: 0.01, method: 'KARTA', buyerNip: '5260250274', loyaltyCardCode: 'CARD-TEST', posId: 'POS-01'
+            total: quote.data.total, method: 'KARTA', buyerNip: '5260250274', loyaltyCardCode: 'CARD-TEST', posId: 'POS-01'
         }
     });
     assert.equal(transaction.response.status, 200);
-    assert.equal(transaction.data.total, 46.99, 'server recomputes the discounted amount and ignores a client total');
+    assert.equal(transaction.data.total, 46.99, 'transaction uses the same server quote confirmed before payment');
+    assert.equal(transaction.data.savings, 16.5);
+    assert.equal(transaction.data.loyaltyCardCode, 'CARD-TEST');
+    assert.equal(transaction.data.items.find(item => item.barcode === 'TEST-ITEM').lineTotal, 7);
+    assert.equal(transaction.data.vatSummary.find(row => row.rate === 0).gross, 7);
     assert.equal((await json('/api/transaction', { method: 'POST', body: { items: [{ barcode: 'TEST-ITEM', quantity: 1 }], method: 'GOTÓWKA', buyerNip: '1234567890' } })).response.status, 400);
     assert.equal((await json('/api/transaction', { method: 'POST', body: { items: [{ barcode: '9788383800714', quantity: 1 }], method: 'GOTÓWKA' } })).response.status, 403);
 

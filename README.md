@@ -48,6 +48,10 @@ Create a separate WireGuard peer and tunnel address for each POS and the adminis
 
 Each product can require an age check. A worker confirms it with their own PIN; the approval is tied to that POS and product and recorded with the transaction. The optional buyer NIP appears on the simulated receipt. Daily reports are generated at `REPORT_GENERATE_AT` (default `23:59`, `REPORT_TIMEZONE` defaults to `Europe/Warsaw`) and can also be viewed/exported from the manager panel.
 
+Products can use VAT rates of 0%, 5%, 8% or 23%. The store's default rate applies to new products; it can be changed per product. The simulated receipt groups net value, VAT and gross value by rate. This is a training/demo calculation and does not make the receipt a fiscal document.
+
+To run another POS, start a separate app instance with the same `SERVER_URL` and a unique `POS_ID` (for example `POS-02`). Each terminal reports its own status to the admin panel. In an installed AppImage, use the desktop entry created by your Linux desktop environment so it can display the bundled app icon.
+
 Admin PIN login is enforced by the API with role checks and a per-IP attempt limit. The bundled demo PIN is intended for local testing only. When the server binds to a network address, the first startup requires `INITIAL_ADMIN_PIN` to replace it.
 
 The network mode is still a portfolio prototype: it currently uses a single Node.js server and JSON files, not a production database or offline POS synchronization. Keep it on a controlled VPN while it is being developed.

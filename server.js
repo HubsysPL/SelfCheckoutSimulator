@@ -23,6 +23,36 @@ const VOICE_MESSAGES = {
     'prosze-zeskanowac': { label: 'Prośba o zeskanowanie produktu', file: 'prosze-zeskanowac.mp3' },
     'wybierz-metode-platnosci': { label: 'Wybór metody płatności', file: 'wybierz-metode-platnosci.mp3' }
 };
+const VOICE_TRIGGERS = {
+    'start-screen': 'Ekran startowy — prośba o zeskanowanie',
+    'loyalty-card-scanned': 'Zeskanowanie karty lojalnościowej',
+    'quantity-required': 'Otwarcie wyboru ilości produktu',
+    'assistance-requested': 'Wezwanie pomocy',
+    'payment-selected': 'Przejście do płatności',
+    'sale-completed': 'Zakończenie sprzedaży'
+};
+const DEFAULT_VOICE_TRIGGER_BY_ID = {
+    'prosze-zeskanowac': 'start-screen',
+    'karta-zostala-zeskanowana': 'loyalty-card-scanned',
+    'nalezy-podac-ilosc': 'quantity-required',
+    'poczekaj-na-pomoc': 'assistance-requested',
+    'wybierz-metode-platnosci': 'payment-selected',
+    'dziekuje-zapraszam-ponownie': 'sale-completed'
+};
+function isNewerVersion(candidate, current) {
+    const parse = value => String(value).split('.').slice(0, 3).map(part => Number(part.split('-')[0]));
+    const a = parse(candidate), b = parse(current);
+    for (let index = 0; index < 3; index++) {
+        if ((a[index] || 0) > (b[index] || 0)) return true;
+        if ((a[index] || 0) < (b[index] || 0)) return false;
+    }
+    return false;
+}
+const DEFAULT_VAT_RATES = [0, 5, 8, 23];
+const configuredDefaultVat = settings => {
+    const value = Number(settings?.defaultVat);
+    return DEFAULT_VAT_RATES.includes(value) ? value : 23;
+};
 let isMaintenance = false;
 const sessions = new Map();
 const loginAttempts = new Map();
@@ -327,6 +357,22 @@ app.get('/api/system/status', (req, res) => {
     res.json({ version: VERSION, storeId: STORE_ID, maintenance: isMaintenance, uptime: process.uptime() });
 });
 
+app.get('/api/system/update-check', async (req, res) => {
+    try {
+        const response = await fetch('https://api.github.com/repos/HubsysPL/SelfCheckoutSimulator/releases/latest', {
+            headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'SelfCheckoutSimulator' },
+            signal: AbortSignal.timeout(6000)
+        });
+        if (!response.ok) return res.status(502).json({ success: false, message: 'GitHub nie udostępnił informacji o wydaniu.' });
+        const release = await response.json();
+        const latestVersion = String(release.tag_name || '').replace(/^v/, '');
+        if (!/^\d+\.\d+\.\d+/.test(latestVersion)) return res.status(502).json({ success: false, message: 'Nie udało się odczytać numeru najnowszej wersji.' });
+        res.json({ success: true, currentVersion: VERSION, latestVersion, updateAvailable: isNewerVersion(latestVersion, VERSION), releaseUrl: release.html_url });
+    } catch (error) {
+        res.status(502).json({ success: false, message: 'Brak połączenia z GitHubem. Spróbuj ponownie później.' });
+    }
+});
+
 app.post('/api/system/maintenance', requireAdmin, async (req, res) => {
     isMaintenance = req.body.active;
     await recordAudit('maintenance_changed', req, { active: isMaintenance });
@@ -366,7 +412,25 @@ const voiceFilePath = async (id) => {
 };
 app.get('/api/voice-messages', async (req, res) => {
     const custom = await readVoiceConfig();
-    res.json(Object.entries(VOICE_MESSAGES).map(([id, message]) => ({ id, label: message.label, custom: Boolean(custom[id]), audioUrl: `/api/voice-messages/${id}/audio` })));
+    const configuredTriggers = { ...DEFAULT_VOICE_TRIGGER_BY_ID, ...(custom.__triggers || {}) };
+    res.json(Object.entries(VOICE_MESSAGES).map(([id, message]) => ({ id, label: message.label, custom: Boolean(custom[id]), trigger: configuredTriggers[id] || '', audioUrl: `/api/voice-messages/${id}/audio` })));
+});
+app.put('/api/voice-messages/triggers', requireAdmin, async (req, res) => {
+    const triggers = req.body?.triggers;
+    if (!triggers || typeof triggers !== 'object' || Array.isArray(triggers)) return res.status(400).json({ success: false, message: 'Nieprawidłowa konfiguracja odtwarzania.' });
+    const configured = {};
+    const used = new Set();
+    for (const id of Object.keys(VOICE_MESSAGES)) {
+        const trigger = triggers[id] || '';
+        if (typeof trigger !== 'string' || (trigger && !Object.hasOwn(VOICE_TRIGGERS, trigger))) return res.status(400).json({ success: false, message: 'Wybierz jedno z dostępnych zdarzeń.' });
+        if (trigger && used.has(trigger)) return res.status(400).json({ success: false, message: 'Każde zdarzenie może odtwarzać tylko jeden komunikat.' });
+        if (trigger) used.add(trigger);
+        configured[id] = trigger;
+    }
+    const custom = await readVoiceConfig();
+    custom.__triggers = configured;
+    if (!await writeJson('voiceMessages.json', custom)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać ustawień komunikatów.' });
+    res.json({ success: true, triggers: configured });
 });
 app.get('/api/voice-messages/:id/audio', async (req, res) => {
     const message = VOICE_MESSAGES[req.params.id];
@@ -466,15 +530,21 @@ app.post('/api/age-check', async (req, res) => {
 });
 
 // --- PRODUCTS ---
-app.get('/api/products', async (req, res) => res.json(await readJson('products.json')));
+app.get('/api/products', async (req, res) => {
+    const [products, settings] = await Promise.all([readJson('products.json'), readJson('settings.json')]);
+    const defaultVat = configuredDefaultVat(settings);
+    res.json(products.map(product => ({ ...product, vatRate: Number.isFinite(Number(product.vatRate)) ? Number(product.vatRate) : defaultVat })));
+});
 app.post('/api/products', requireAdmin, async (req, res) => {
     let products = await readJson('products.json');
-    const product = { ...req.body, minimumAge: req.body.minimumAge ? Number(req.body.minimumAge) : null };
+    const settings = await readJson('settings.json');
+    const product = { ...req.body, minimumAge: req.body.minimumAge ? Number(req.body.minimumAge) : null, vatRate: Number(req.body.vatRate ?? configuredDefaultVat(settings)) };
     if (typeof product.barcode !== 'string' || !/^[A-Za-z0-9._-]{1,32}$/.test(product.barcode) || typeof product.name !== 'string' || !product.name.trim() || product.name.length > 120 || !Number.isFinite(Number(product.price)) || Number(product.price) < 0 || typeof product.category !== 'string' || product.category.length > 60) {
         return res.status(400).json({ success: false, message: 'Sprawdź kod, nazwę, cenę i kategorię produktu.' });
     }
     product.name = product.name.trim();
     product.price = Number(product.price);
+    if (![0, 5, 8, 23].includes(product.vatRate)) return res.status(400).json({ success: false, message: 'Wybierz stawkę VAT: 23%, 8%, 5% lub 0%.' });
     if (product.minimumAge && (!Number.isInteger(product.minimumAge) || product.minimumAge < 18 || product.minimumAge > 99)) return res.status(400).json({ success: false, message: 'Nieprawidłowe ograniczenie wieku.' });
     const existing = products.findIndex(p => p.barcode === product.barcode);
     if (existing > -1) products[existing] = product; else products.push(product);
@@ -538,7 +608,11 @@ app.delete('/api/loyalty-cards/:barcode', requireAdmin, async (req, res) => {
 
 // --- SETTINGS & EMPLOYEES ---
 app.get('/api/settings', async (req, res) => res.json(await readJson('settings.json')));
-app.post('/api/settings', requireAdmin, async (req, res) => res.json({ success: await writeJson('settings.json', req.body) }));
+app.post('/api/settings', requireAdmin, async (req, res) => {
+    if (req.body.defaultVat !== undefined && !DEFAULT_VAT_RATES.includes(Number(req.body.defaultVat))) return res.status(400).json({ success: false, message: 'Wybierz domyślną stawkę VAT: 23%, 8%, 5% lub 0%.' });
+    const success = await writeJson('settings.json', { ...req.body, ...(req.body.defaultVat === undefined ? {} : { defaultVat: Number(req.body.defaultVat) }) });
+    res.status(success ? 200 : 500).json({ success });
+});
 app.get('/api/employees', requireAdmin, async (req, res) => res.json((await readJson('employees.json')).map(publicEmployee)));
 app.post('/api/employees', requireAdmin, async (req, res) => {
     let emps = await readJson('employees.json');
@@ -592,15 +666,53 @@ app.delete('/api/employees/:id', requireAdmin, async (req, res) => {
 
 // --- SCANNING ---
 app.get('/api/scan/:barcode', async (req, res) => {
-    const [prods, promos, cards] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('loyaltyCards.json')]);
+    const [prods, promos, cards, settings] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('loyaltyCards.json'), readJson('settings.json')]);
     if (cards.includes(req.params.barcode)) return res.json({ success: true, isLoyaltyCard: true, message: 'Moja Karta Klienta' });
     const p = prods.find(x => x.barcode === req.params.barcode);
     if (p) {
+        p.vatRate = DEFAULT_VAT_RATES.includes(Number(p.vatRate)) ? Number(p.vatRate) : configuredDefaultVat(settings);
         const promo = promos.find(x => x.barcode === p.barcode);
         if (promo) { p.promotionPrice = promo.newPrice; p.cardOnly = promo.cardOnly; }
         return res.json({ success: true, isLoyaltyCard: false, product: p });
     }
     res.json({ success: false });
+});
+
+async function calculateTransactionQuote(items, loyaltyCardCode) {
+    if (!Array.isArray(items) || items.length === 0) throw new Error('Koszyk jest pusty.');
+    const [products, promotions, cards, settings] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('loyaltyCards.json'), readJson('settings.json')]);
+    const hasLoyaltyCard = typeof loyaltyCardCode === 'string' && cards.includes(loyaltyCardCode);
+    const defaultVat = configuredDefaultVat(settings);
+    let totalCents = 0;
+    let regularTotalCents = 0;
+    const quotedItems = [];
+    for (const line of items) {
+        const product = products.find(item => item.barcode === line.barcode);
+        const quantity = Number(line.quantity);
+        if (!product || !Number.isFinite(quantity) || quantity <= 0) throw new Error('Koszyk zawiera nieprawidłowy produkt lub ilość.');
+        const promotion = promotions.find(item => item.barcode === product.barcode);
+        const promotionActive = promotion && (!promotion.cardOnly || hasLoyaltyCard);
+        const unitPrice = promotionActive ? Number(promotion.newPrice) : Number(product.price);
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error('Produkt ma nieprawidłową cenę.');
+        const lineTotal = Number((quantity * unitPrice).toFixed(2));
+        totalCents += Math.round(lineTotal * 100);
+        regularTotalCents += Math.round(Number((quantity * Number(product.price)).toFixed(2)) * 100);
+        const vatRate = DEFAULT_VAT_RATES.includes(Number(product.vatRate)) ? Number(product.vatRate) : defaultVat;
+        quotedItems.push({ barcode: product.barcode, name: product.name, quantity, unit: product.unit, unitPrice, lineTotal, vatRate, minimumAge: Number(product.minimumAge) || null, ageApprovalId: line.ageApprovalId || null });
+    }
+    const vatByRate = {};
+    for (const item of quotedItems) vatByRate[item.vatRate] = (vatByRate[item.vatRate] || 0) + Math.round(item.lineTotal * 100);
+    const vatSummary = Object.entries(vatByRate).sort((a, b) => Number(b[0]) - Number(a[0])).map(([rateText, cents]) => {
+        const rate = Number(rateText), gross = cents / 100;
+        const tax = Number((gross * rate / (100 + rate)).toFixed(2));
+        return { rate, net: Number((gross - tax).toFixed(2)), tax, gross };
+    });
+    return { total: totalCents / 100, savings: Math.max(0, regularTotalCents - totalCents) / 100, loyaltyCardCode: hasLoyaltyCard ? loyaltyCardCode : null, items: quotedItems, vatSummary };
+}
+
+app.post('/api/transaction/quote', async (req, res) => {
+    try { res.json({ success: true, ...(await calculateTransactionQuote(req.body?.items, req.body?.loyaltyCardCode)) }); }
+    catch (error) { res.status(400).json({ success: false, message: error.message || 'Nie udało się podliczyć koszyka.' }); }
 });
 
 app.post('/api/transaction', async (req, res) => {
@@ -625,16 +737,20 @@ app.post('/api/transaction', async (req, res) => {
     }
     const buyerNip = String(payload.buyerNip || '').replace(/[\s-]/g, '');
     if (buyerNip && !isValidNip(buyerNip)) return res.status(400).json({ success: false, message: 'Nieprawidłowy NIP nabywcy.' });
-    const [products, promotions, cards] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('loyaltyCards.json')]);
-    const hasLoyaltyCard = typeof payload.loyaltyCardCode === 'string' && cards.includes(payload.loyaltyCardCode);
+    let quote;
+    try { quote = await calculateTransactionQuote(payload.items, payload.loyaltyCardCode); }
+    catch (error) { return res.status(400).json({ success: false, message: error.message || 'Koszyk zawiera nieprawidłowy produkt lub ilość.' }); }
+    if (Number.isFinite(Number(payload.total)) && Math.round(Number(payload.total) * 100) !== Math.round(quote.total * 100)) {
+        return res.status(409).json({ success: false, priceChanged: true, message: 'Cena produktów zmieniła się. Sprawdź zaktualizowaną sumę przed płatnością.', ...quote });
+    }
+    const products = await readJson('products.json');
     const usedApprovals = [];
-    const transactionItems = [];
-    let total = 0;
     const failTransaction = (status, message) => {
         usedApprovals.forEach(approval => { delete approval.reserving; });
         return res.status(status).json({ success: false, message });
     };
-    for (const line of payload.items) {
+    for (let index = 0; index < payload.items.length; index++) {
+        const line = payload.items[index];
         const product = products.find(item => item.barcode === line.barcode);
         const quantity = Number(line.quantity);
         if (!product || !Number.isFinite(quantity) || quantity <= 0) return failTransaction(400, 'Koszyk zawiera nieprawidłowy produkt lub ilość.');
@@ -647,17 +763,13 @@ app.post('/api/transaction', async (req, res) => {
             approval.reserving = true;
             usedApprovals.push(approval);
         }
-        const promotion = promotions.find(item => item.barcode === product.barcode);
-        const promotionActive = promotion && (!promotion.cardOnly || hasLoyaltyCard);
-        const unitPrice = promotionActive ? Number(promotion.newPrice) : Number(product.price);
-        total += quantity * unitPrice;
-        transactionItems.push({ barcode: product.barcode, name: product.name, quantity, unit: product.unit, unitPrice, minimumAge: minimumAge || null, ageApprovalId: minimumAge ? line.ageApprovalId : null });
+        quote.items[index].ageApprovalId = minimumAge ? line.ageApprovalId : null;
     }
     const transaction = {
         id: crypto.randomUUID(), storeId: STORE_ID, posId,
         date: new Date().toISOString(), method: payload.method,
-        buyerNip: buyerNip || null, total: Number(total.toFixed(2)),
-        items: transactionItems, ageApprovalIds: usedApprovals.map(approval => approval.id)
+        buyerNip: buyerNip || null, total: quote.total, savings: quote.savings, loyaltyCardCode: quote.loyaltyCardCode,
+        items: quote.items, vatSummary: quote.vatSummary, ageApprovalIds: usedApprovals.map(approval => approval.id)
     };
     const saved = await mutateJson('transactions.json', current => [...(Array.isArray(current) ? current : []), transaction]);
     if (!saved) {
@@ -676,7 +788,7 @@ app.post('/api/transaction', async (req, res) => {
             return (Array.isArray(current) ? current : []).map(item => byId.has(item.id) ? { ...item, used: true, transactionId: transaction.id } : item);
         });
     }
-    res.json({ success: true, transactionId: transaction.id, total: transaction.total, date: transaction.date, items: transaction.items });
+    res.json({ success: true, transactionId: transaction.id, total: transaction.total, savings: transaction.savings, loyaltyCardCode: transaction.loyaltyCardCode, date: transaction.date, items: transaction.items, vatSummary: transaction.vatSummary });
 });
 
 app.get('/api/reports/daily', requireManager, async (req, res) => {
@@ -745,7 +857,7 @@ app.post('/api/pos/heartbeat', (req, res) => {
     const posId = getPosId(req);
     if (!posId) return res.status(400).json({ success: false });
     const state = String(req.body?.state || 'ready');
-    const allowed = ['ready', 'sale-active', 'draining', 'maintenance', 'checking', 'downloading', 'installing', 'restarting', 'health-check', 'failed'];
+    const allowed = ['ready', 'admin', 'sale-active', 'draining', 'maintenance', 'checking', 'downloading', 'installing', 'restarting', 'health-check', 'failed'];
     if (!allowed.includes(state)) return res.status(400).json({ success: false });
     const previous = posStatuses.get(posId) || {};
     const rolloutTarget = updateCommand?.targets.find(item => item.posId === posId);
