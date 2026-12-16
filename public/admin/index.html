@@ -51,6 +51,7 @@
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#promotions">Promocje</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#banners">Banery</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cards">Karty</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#voiceMessages">Komunikaty głosowe</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees">Pracownicy</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
             <li class="nav-item"><button class="nav-link text-primary fw-bold" data-bs-toggle="tab" data-bs-target="#system">⚙️ System</button></li>
@@ -100,6 +101,20 @@
                     </div>
                 </div>
                 <table class="table"><tbody id="cardsTableBody"></tbody></table>
+            </div>
+
+            <div class="tab-pane fade" id="voiceMessages">
+                <div class="mb-3">
+                    <h3>Komunikaty głosowe</h3>
+                    <p class="text-muted mb-0">Odsłuchaj komunikat, wgraj własne nagranie lub przywróć wersję domyślną. Obsługiwane formaty: MP3, WAV, OGG i M4A (maks. 10 MB).</p>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead><tr><th>Komunikat</th><th>Status</th><th>Odsłuch</th><th>Własne nagranie</th><th>Akcje</th></tr></thead>
+                        <tbody id="voiceMessagesTableBody"></tbody>
+                    </table>
+                </div>
+                <div id="voiceMessageStatus" class="small" role="status"></div>
             </div>
 
             <!-- Pracownicy -->
@@ -281,6 +296,7 @@
             loadSettings();
             loadPromotions();
             loadLoyaltyCards();
+            loadVoiceMessages();
             loadBanners();
             checkSystemStatus();
         }
@@ -391,6 +407,52 @@
                 await fetch(`${API_URL}/banners/${id}`, { method: 'DELETE' });
                 loadBanners();
             }
+        }
+
+        async function loadVoiceMessages() {
+            const response = await fetch(`${API_URL}/voice-messages`);
+            const messages = await response.json();
+            document.getElementById('voiceMessagesTableBody').innerHTML = messages.map(message => `
+                <tr>
+                    <td>${message.label}</td>
+                    <td><span class="badge ${message.custom ? 'bg-primary' : 'bg-secondary'}">${message.custom ? 'Własne nagranie' : 'Domyślne'}</span></td>
+                    <td><button class="btn btn-outline-primary btn-sm" onclick="previewVoiceMessage('${message.id}')">▶ Odsłuchaj</button></td>
+                    <td><input type="file" class="form-control form-control-sm" id="voiceFile-${message.id}" accept=".mp3,.wav,.ogg,.m4a,audio/*" aria-label="Wybierz nagranie: ${message.label}"></td>
+                    <td class="text-nowrap">
+                        <button class="btn btn-success btn-sm" onclick="uploadVoiceMessage('${message.id}')">Zapisz</button>
+                        <button class="btn btn-outline-secondary btn-sm" onclick="resetVoiceMessage('${message.id}')" ${message.custom ? '' : 'disabled'}>Przywróć domyślne</button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        function previewVoiceMessage(id) {
+            const audio = new Audio(`${API_URL}/voice-messages/${id}/audio?t=${Date.now()}`);
+            audio.play().catch(() => setVoiceMessageStatus('Nie udało się odtworzyć nagrania.', true));
+        }
+
+        function setVoiceMessageStatus(message, isError = false) {
+            const status = document.getElementById('voiceMessageStatus');
+            status.textContent = message;
+            status.className = `small mt-2 ${isError ? 'text-danger' : 'text-success'}`;
+        }
+
+        async function uploadVoiceMessage(id) {
+            const input = document.getElementById(`voiceFile-${id}`);
+            if (!input.files[0]) return setVoiceMessageStatus('Wybierz plik z nagraniem.', true);
+            const form = new FormData();
+            form.append('audio', input.files[0]);
+            const response = await fetch(`${API_URL}/voice-messages/${id}`, { method: 'POST', body: form });
+            const result = await response.json();
+            if (!response.ok || !result.success) return setVoiceMessageStatus(result.message || 'Nie udało się zapisać nagrania.', true);
+            setVoiceMessageStatus('Nagranie zapisane. Będzie używane w symulatorze.');
+            await loadVoiceMessages();
+        }
+
+        async function resetVoiceMessage(id) {
+            const response = await fetch(`${API_URL}/voice-messages/${id}`, { method: 'DELETE' });
+            if (!response.ok) return setVoiceMessageStatus('Nie udało się przywrócić nagrania domyślnego.', true);
+            setVoiceMessageStatus('Przywrócono nagranie domyślne.');
+            await loadVoiceMessages();
         }
 
         // --- (Rest of existing functions updated for consistency) ---
