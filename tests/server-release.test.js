@@ -105,6 +105,8 @@ test('release smoke: core server features and authorization', async () => {
     });
     assert.equal(promotion.response.status, 200);
     assert.equal((await json('/api/scan/TEST-ITEM')).data.product.promotionPrice, 3.5);
+    const categoryProducts = await json('/api/products');
+    assert.equal(categoryProducts.data.find(product => product.barcode === 'TEST-ITEM').promotionPrice, 3.5, 'category product selection receives the same promotion price as barcode scanning');
     assert.equal((await json('/api/loyalty-cards', { method: 'POST', cookie: currentAdmin, body: { barcode: 'CARD-TEST' } })).response.status, 200);
     assert.equal((await json('/api/scan/CARD-TEST')).data.isLoyaltyCard, true);
 

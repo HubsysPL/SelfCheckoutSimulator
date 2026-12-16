@@ -503,12 +503,16 @@ async function showCategory(category) {
                     const imgHtml = p.imagePath ? 
                         `<img src="${window.location.origin}${escapeHtml(p.imagePath)}" class="product-image">` : 
                         `<div class="product-image-placeholder">${categoryEmojis[p.category] || '📦'}</div>`;
+                    const promotionActive = p.promotionPrice && (!p.cardOnly || cart.hasLoyaltyCard);
+                    const shownPrice = promotionActive ? Number(p.promotionPrice) : Number(p.price);
                     
                     return `
                         <div class="product-card" data-product-index="${index}">
                             ${imgHtml}
                             <div class="product-name">${escapeHtml(p.name)}</div>
-                            <div class="product-price">${Number(p.price).toFixed(2)} zł</div>
+                            <div class="product-price">${shownPrice.toFixed(2)} zł${p.weight ? '/kg' : ''}</div>
+                            ${promotionActive ? `<div class="small text-success">Promocja · było ${Number(p.price).toFixed(2)} zł${p.weight ? '/kg' : ''}</div>` : ''}
+                            ${p.cardOnly && !cart.hasLoyaltyCard ? '<div class="small text-muted">Cena promocyjna po zeskanowaniu karty</div>' : ''}
                         </div>
                     `;
                 }).join('')}

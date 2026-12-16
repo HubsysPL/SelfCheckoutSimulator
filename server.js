@@ -531,9 +531,16 @@ app.post('/api/age-check', async (req, res) => {
 
 // --- PRODUCTS ---
 app.get('/api/products', async (req, res) => {
-    const [products, settings] = await Promise.all([readJson('products.json'), readJson('settings.json')]);
+    const [products, promotions, settings] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('settings.json')]);
     const defaultVat = configuredDefaultVat(settings);
-    res.json(products.map(product => ({ ...product, vatRate: Number.isFinite(Number(product.vatRate)) ? Number(product.vatRate) : defaultVat })));
+    res.json(products.map(product => {
+        const promotion = promotions.find(item => item.barcode === product.barcode);
+        return {
+            ...product,
+            vatRate: Number.isFinite(Number(product.vatRate)) ? Number(product.vatRate) : defaultVat,
+            ...(promotion ? { promotionPrice: promotion.newPrice, cardOnly: Boolean(promotion.cardOnly) } : {})
+        };
+    }));
 });
 app.post('/api/products', requireAdmin, async (req, res) => {
     let products = await readJson('products.json');
