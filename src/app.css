@@ -223,6 +223,17 @@ body {
     box-shadow: 0 20px 50px rgba(0,0,0,0.2);
 }
 
+.receipt-demo-notice {
+    margin: -5px 0 16px;
+    padding: 10px 12px;
+    border: 1px solid #d5a900;
+    border-radius: 8px;
+    background: #fff7d6;
+    color: #594800;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
 /* Modale i ich przyciski */
 .modal-buttons {
     display: flex;

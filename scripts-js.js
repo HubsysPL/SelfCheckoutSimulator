@@ -717,10 +717,12 @@ function showReceipt(total, method, buyerNip = '') {
     content.innerHTML = cart.map(item => {
         const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
         const price = Number.isFinite(item.finalPrice) ? item.finalPrice : (promoActive ? item.promotionPrice : item.price);
+        const quantity = item.weight ? item.quantity.toFixed(3) : item.quantity;
+        const unit = item.unit || (item.weight ? 'kg' : 'szt.');
         return `
             <div class="receipt-item" style="display:flex; justify-content:space-between; font-family:monospace; font-size:0.9em;">
                 <span>${escapeHtml(item.name.substring(0,20))}</span>
-                <span>${item.quantity.toFixed(item.weight ? 3 : 0)} x ${price.toFixed(2)}</span>
+                <span>${quantity} ${escapeHtml(unit)} × ${price.toFixed(2)} zł</span>
             </div>
         `;
     }).join('') + `
