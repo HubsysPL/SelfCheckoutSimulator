@@ -1,0 +1,80 @@
+{
+  "name": "symulator-kasy",
+  "version": "1.0.0",
+  "description": "Self Checkout Simulator — configurable self-checkout environment for demos and learning.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --inspect=5858",
+    "build": "electron-builder",
+    "dist": "electron-builder --publish=never",
+    "release": "electron-builder --publish=always",
+    "pack": "electron-builder --dir",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "keywords": [
+    "electron",
+    "kasa",
+    "samoobsługa",
+    "symulator",
+    "point-of-sale",
+    "portfolio"
+  ],
+  "author": "HubsysPL",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "pl.hubsys.selfcheckoutsimulator",
+    "productName": "Self Checkout Simulator",
+    "directories": {
+      "output": "dist"
+    },
+    "asar": true,
+    "files": [
+      "main.js",
+      "preload.js",
+      "server.js",
+      "index.html",
+      "scripts-js.js",
+      "renderer.js",
+      "assets/**/*",
+      "src/**/*",
+      "!src/banners/banner-1771788968110.png",
+      "public/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "HubsysPL",
+      "repo": "SelfCheckoutSimulator"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HubsysPL/SelfCheckoutSimulator.git"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "cors": "^2.8.6",
+    "electron-updater": "^6.8.11",
+    "express": "^5.2.1",
+    "multer": "^2.4.1",
+    "xml2js": "^0.6.2"
+  }
+}

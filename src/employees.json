@@ -1,0 +1,14 @@
+[
+  {
+    "id": "EMP001",
+    "name": "Demo Admin",
+    "pin": "1234",
+    "role": "admin"
+  },
+  {
+    "id": "EMP002",
+    "name": "Demo Clerk",
+    "pin": "0000",
+    "role": "staff"
+  }
+]

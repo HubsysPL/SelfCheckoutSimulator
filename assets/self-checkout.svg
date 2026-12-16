@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Self Checkout Simulator</title>
+  <rect x="22" y="30" width="212" height="196" rx="32" fill="#146c43"/>
+  <rect x="54" y="54" width="148" height="86" rx="14" fill="#e9f5ee"/>
+  <path d="M76 111h104M76 91h54" stroke="#146c43" stroke-width="10" stroke-linecap="round"/>
+  <path d="M82 163h92l16 36H66z" fill="#fff"/>
+  <circle cx="128" cy="180" r="9" fill="#146c43"/>
+</svg>

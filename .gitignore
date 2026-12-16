@@ -1,0 +1,23 @@
+node_modules/
+dist/
+/vendor/
+composer.json
+composer.lock
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+.aws/
+.agents/
+.codex/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+kiosk-os.sh
+logo-removebg.png
+logo.jpg
+Moja Karta Klienta.png
+src/banners/banner-1771788968110.png
+src/bootstrap-5.3.5/
+src/images/main_background.png

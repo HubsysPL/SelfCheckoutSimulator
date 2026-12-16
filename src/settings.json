@@ -1,0 +1,8 @@
+{
+  "storeName": "Demo Market",
+  "address": "",
+  "nip": "",
+  "logoPath": "/assets/self-checkout.svg",
+  "currency": "zł",
+  "vatRates": [0, 5, 8, 23]
+}

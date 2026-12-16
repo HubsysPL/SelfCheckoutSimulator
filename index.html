@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Self Checkout Simulator</title>
+    <link rel="stylesheet" href="src/app.css">
+</head>
+<body>
+    <!-- Ekran Startowy -->
+    <div id="startScreen" class="start-screen" onclick="hideStartScreen()">
+        <div class="start-content">
+            <img src="./assets/self-checkout.svg" alt="Self Checkout Simulator" class="start-logo" id="startStoreLogo">
+            <h1 id="startWelcomeMessage">Zapraszamy do kasy</h1>
+            <p>Dotknij ekranu, aby rozpocząć zakupy</p>
+            <div class="start-icons">
+                <span>🛒</span>
+                <span>💳</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ekran Serwisowy -->
+    <div id="maintenanceScreen" class="start-screen" style="background: #333; display: none; cursor: default;">
+        <div class="start-content" style="background: #fff; border-top: 10px solid #ffc107;">
+            <span style="font-size: 5rem;">⚠️</span>
+            <h1>Przerwa Techniczna</h1>
+            <p>Przepraszamy, trwa aktualizacja systemu lub inwentaryzacja.<br>Zapraszamy za chwilę!</p>
+            <div id="maintenanceVersion" style="font-size: 0.8rem; color: #ccc; margin-top: 20px;">Wersja: 1.2.0</div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Lewa sekcja - produkty -->
+        <div class="products-section">
+            <div class="d-flex justify-content-between">
+                <img src="./assets/self-checkout.svg" alt="Self Checkout Simulator" class="logo" id="mainStoreLogo" width="100px" height="100px" onclick="handleLogoClick()" style="cursor: default;">
+                <div id="adminLink" style="position:absolute; top:10px; right:10px; font-size: 10px; color: #ccc; cursor: pointer;" onclick="window.location.href='http://127.0.0.1:3000/'">Panel administracyjny</div>
+            </div>
+
+            <!-- Banery Promocyjne -->
+            <div id="bannerContainer" class="banner-container">
+                <img id="activeBanner" src="" class="promo-banner" style="display: none;">
+            </div>
+
+            <div class="scanner-section">
+                <div class="scanner-icon">📷</div>
+                <div><strong>Zeskanuj kod kreskowy lub wybierz produkt</strong></div>
+                <input type="text" class="scanner-input" id="barcodeInput" 
+                       placeholder="Zeskanuj lub wpisz kod kreskowy...">
+            </div>
+
+            <!-- Nowa sekcja wyboru kategorii -->
+            <div class="categories-section">
+                <h3>Wybierz kategorię produktu:</h3>
+                <div class="categories-grid">
+                    <button class="category-btn" onclick="showCategory('pieczywo')">
+                        🍞<br>Pieczywo
+                    </button>
+                    <button class="category-btn" onclick="showCategory('nabial')">
+                        🥛<br>Nabiał
+                    </button>
+                    <button class="category-btn" onclick="showCategory('owoce')">
+                        🍎<br>Owoce
+                    </button>
+                    <button class="category-btn" onclick="showCategory('warzywa')">
+                        🥕<br>Warzywa
+                    </button>
+                    <button class="category-btn" onclick="showCategory('mieso')">
+                        🥩<br>Mięso
+                    </button>
+                </div>
+            </div>
+
+            <div class="loading" id="scanLoading">
+                <div class="spinner"></div>
+                <div>Skanowanie produktu...</div>
+            </div>
+
+            <div class="alert" id="alert"></div>
+
+            <div class="products-list" id="productsList">
+                <!-- Produkty z kategorii będą dodane dynamicznie -->
+            </div>
+            <button class="help-btn" style="background-color: red; border-radius: 30px; color: #fff;padding-top: 10px; padding-bottom: 10px; border: none" onclick="pomocPlay()">❓ Pomoc</button>
+        </div>
+
+        <!-- Prawa sekcja - płatność -->
+        <div class="payment-section">
+            <div class="total-section">
+                <div id="loyaltyStatus" class="loyalty-status-badge">
+                    <span class="loyalty-icon">⭐</span>
+                    <span id="loyaltyText">Karta nieaktywna</span>
+                </div>
+                <div>Do zapłaty:</div>
+                <div class="total-amount" id="totalAmount">0,00 zł</div>
+                <div id="savingsAmount" style="color: #e31e24; font-weight: bold; font-size: 1.1rem; margin-bottom: 5px; display: none;">Oszczędzasz: 0,00 zł</div>
+                <div class="items-count" id="itemsCount">0 produktów</div>
+            </div>
+
+            <div id="cartList" class="cart-list">
+                <div class="empty-cart">
+                    <div class="empty-cart-icon">🛍️</div>
+                    <div>Twój koszyk jest pusty</div>
+                    <div>Zacznij od zeskanowania pierwszego produktu</div>
+                </div>
+            </div>
+
+<div class="payment-methods">
+    <button onclick="showPaymentModal()" class="payment-btn" style="background: #4CAF50; width: 100%; font-size: 1.5em;">ZAPŁAĆ</button>
+</div>
+
+            <div class="loading" id="paymentLoading">
+                <div class="spinner"></div>
+                <div>Przetwarzanie płatności...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale (Waga, Ilość, Płatność, Paragon) - uproszczone w JS, ale struktura zostaje w scripts-js.js -->
+    
+    <div class="weight-modal" id="weightModal">
+        <div class="weight-modal-content">
+            <h3>Wprowadź wagę produktu</h3>
+            <div id="weightProductName" style="color: #666; margin: 10px 0;"></div>
+            <input type="text" class="weight-input" id="weightInput" placeholder="0.00" readonly>
+            <div style="margin: 10px 0; color: #666;">kg</div>
+            <div class="numpad">
+                <button class="numpad-btn" onclick="appendToWeight('1')">1</button>
+                <button class="numpad-btn" onclick="appendToWeight('2')">2</button>
+                <button class="numpad-btn" onclick="appendToWeight('3')">3</button>
+                <button class="numpad-btn" onclick="appendToWeight('4')">4</button>
+                <button class="numpad-btn" onclick="appendToWeight('5')">5</button>
+                <button class="numpad-btn" onclick="appendToWeight('6')">6</button>
+                <button class="numpad-btn" onclick="appendToWeight('7')">7</button>
+                <button class="numpad-btn" onclick="appendToWeight('8')">8</button>
+                <button class="numpad-btn" onclick="appendToWeight('9')">9</button>
+                <button class="numpad-btn" onclick="clearWeight()">C</button>
+                <button class="numpad-btn" onclick="appendToWeight('0')">0</button>
+                <button class="numpad-btn" onclick="appendToWeight(',')">,</button>
+            </div>
+            <div class="modal-buttons">
+                <button class="modal-btn confirm" onclick="confirmWeight()">✓ Potwierdź</button>
+                <button class="modal-btn cancel" onclick="cancelWeight()">✗ Anuluj</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="weight-modal" id="quantityModal">
+        <div class="weight-modal-content">
+            <h3>Wprowadź ilość produktu</h3>
+            <div id="quantityProductName" style="color: #666; margin: 10px 0;"></div>
+            <input type="text" class="weight-input" id="quantityInput" placeholder="1" readonly>
+            <div class="numpad">
+                <button class="numpad-btn" onclick="appendToQuantity('1')">1</button>
+                <button class="numpad-btn" onclick="appendToQuantity('2')">2</button>
+                <button class="numpad-btn" onclick="appendToQuantity('3')">3</button>
+                <button class="numpad-btn" onclick="appendToQuantity('4')">4</button>
+                <button class="numpad-btn" onclick="appendToQuantity('5')">5</button>
+                <button class="numpad-btn" onclick="appendToQuantity('6')">6</button>
+                <button class="numpad-btn" onclick="appendToQuantity('7')">7</button>
+                <button class="numpad-btn" onclick="appendToQuantity('8')">8</button>
+                <button class="numpad-btn" onclick="appendToQuantity('9')">9</button>
+                <button class="numpad-btn" onclick="clearQuantity()">C</button>
+                <button class="numpad-btn" onclick="appendToQuantity('0')">0</button>
+            </div>
+            <div class="modal-buttons">
+                <button class="modal-btn confirm" onclick="confirmQuantity()">✓ Potwierdź</button>
+                <button class="modal-btn cancel" onclick="cancelQuantity()">✗ Anuluj</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="payment-modal" id="paymentModal">
+        <!-- Content dynamicznie wstrzykiwany w scripts-js.js -->
+    </div> 
+
+    <div class="receipt-modal" id="receiptModal">
+        <div class="receipt-modal-content">
+            <img id="receiptStoreLogo" src="./assets/self-checkout.svg" alt="Self Checkout Simulator" width="150px" style="margin-bottom: 20px;">
+            <div id="receiptStoreInfo">
+                <p><strong>SKLEP DEMONSTRACYJNY</strong></p>
+            </div>
+            <p style="margin-top: 10px; font-size: 0.9em; color: #666;"><span id="receiptDate"></span></p>
+            <h3 style="margin: 15px 0; border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 5px 0;">PARAGON NIEFISKALNY</h3>
+            <div id="receiptContent"></div>
+            <p style="margin-top: 20px; font-weight: bold;">Dziękujemy za zakupy!<br>Zapraszamy ponownie!</p>
+            <button class="modal-btn confirm" onclick="closeReceiptModal()" style="width: 100%; margin-top: 20px;">✓ ZAMKNIJ</button>
+        </div>
+    </div>
+
+    <audio id="dziekuje-zapraszam-ponownie" src="src/audio/dziekuje-zapraszam-ponownie.wav"></audio>
+    <audio id="karta-zostala-zeskanowana" src="src/audio/karta-zostala-zeskanowana.mp3"></audio>
+    <audio id="nalezy-podac-ilosc" src="src/audio/nalezy-podac-ilosc.mp3"></audio>
+    <audio id="poczekaj-na-pomoc" src="src/audio/poczekaj-na-pomoc.wav"></audio>
+    <audio id="prosze-zeskanowac" src="src/audio/prosze-zeskanowac.mp3"></audio>
+    <audio id="wybierz-metode-platnosci" src="src/audio/wybierz-metode-platnosci.mp3"></audio>
+
+    <script src="scripts-js.js"></script>
+</body>
+</html>

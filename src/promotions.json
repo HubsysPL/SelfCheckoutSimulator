@@ -1,0 +1,22 @@
+[
+  {
+    "barcode": "5901234567890",
+    "newPrice": 1.99,
+    "cardOnly": true
+  },
+  {
+    "barcode": "9788383800714",
+    "newPrice": 39.99,
+    "cardOnly": true
+  },
+  {
+    "barcode": "5901234567891",
+    "newPrice": 2.39,
+    "cardOnly": false
+  },
+  {
+    "barcode": "5901234567892",
+    "newPrice": 2.1,
+    "cardOnly": false
+  }
+]

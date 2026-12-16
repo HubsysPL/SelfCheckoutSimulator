@@ -1,0 +1,41 @@
+[{
+    "barcode": "5901234123457",
+    "name": "Kajzerka",
+    "price": 0.33,
+    "weight": false,
+    "unit": "szt.",
+    "category": "pieczywo"
+  },
+  {
+    "barcode": "5901234567890",
+    "name": "Chleb",
+    "price": 3.5,
+    "weight": false,
+    "unit": "szt.",
+    "category": "pieczywo"
+  },
+  {
+    "barcode": "9788383800714",
+    "name": "Książka \"Sinful\"",
+    "price": 54.99,
+    "weight": false,
+    "unit": "szt.",
+    "category": "ksiazki"
+  },
+  {
+    "barcode": "5901234567891",
+    "name": "Pomarańcze",
+    "price": 3.0,
+    "weight": true,
+    "unit": "kg",
+    "category": "owoce"
+  },
+  {
+    "barcode": "5901234567892",
+    "name": "Marchew",
+    "price": 2.5,
+    "weight": true,
+    "unit": "kg",
+    "category": "warzywa"
+  }
+]

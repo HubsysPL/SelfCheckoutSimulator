@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Self Checkout Simulator — Admin</title>
+    <link href="/assets/vendor/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { padding: 20px; background: #f8f9fa; }
+        .tab-content { background: white; padding: 20px; border: 1px solid #dee2e6; border-top: none; border-radius: 0 0 10px 10px; }
+        .logo-preview { max-width: 150px; border: 1px solid #ddd; padding: 5px; margin-top: 10px; }
+        
+        /* Login Overlay */
+        #loginOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 20000;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .login-box { background: white; padding: 40px; border-radius: 20px; text-align: center; width: 350px; }
+        .pin-display { font-size: 2rem; letter-spacing: 10px; margin-bottom: 20px; font-weight: bold; }
+        .numpad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginOverlay">
+        <div class="login-box">
+            <h3>Podaj PIN</h3>
+            <div id="pinDisplay" class="pin-display">****</div>
+            <div class="numpad-grid" id="loginNumpad">
+                <!-- JS handles this -->
+            </div>
+            <button class="btn btn-link mt-3" onclick="window.location.href='http://127.0.0.1:3000'">Anuluj</button>
+        </div>
+    </div>
+
+    <div class="container" id="adminContent" style="display: none;">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h1>Self Checkout Simulator</h1>
+                <p class="text-muted">Zalogowano jako: <span id="userName">---</span></p>
+            </div>
+            <div class="btn-group">
+                <a href="http://127.0.0.1:3000/" class="btn btn-outline-secondary">Powrót do kasy</a>
+                <button class="btn btn-danger" onclick="logout()">Wyloguj</button>
+            </div>
+        </div>
+        
+        <ul class="nav nav-tabs" id="adminTabs" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#products">Produkty</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#promotions">Promocje</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#banners">Banery</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cards">Karty</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees">Pracownicy</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
+            <li class="nav-item"><button class="nav-link text-primary fw-bold" data-bs-toggle="tab" data-bs-target="#system">⚙️ System</button></li>
+        </ul>
+
+        <div class="tab-content">
+            <!-- Produkty -->
+            <div class="tab-pane fade show active" id="products">
+                <div class="d-flex justify-content-between mb-3">
+                    <h3>Produkty</h3>
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addProductModal">Dodaj Produkt</button>
+                </div>
+                <table class="table table-hover">
+                    <thead><tr><th>Kod</th><th>Nazwa</th><th>Cena</th><th>Kategoria</th><th>Akcje</th></tr></thead>
+                    <tbody id="productsTableBody"></tbody>
+                </table>
+            </div>
+
+            <!-- Banery -->
+            <div class="tab-pane fade" id="banners">
+                <div class="d-flex justify-content-between mb-3">
+                    <h3>Banery Promocyjne</h3>
+                    <div class="input-group w-50">
+                        <input type="file" id="bannerUpload" class="form-control" accept="image/*">
+                        <button class="btn btn-success" onclick="uploadBanner()">Wgraj Baner</button>
+                    </div>
+                </div>
+                <div id="bannersList" class="row"></div>
+            </div>
+
+            <!-- Promocje -->
+            <div class="tab-pane fade" id="promotions">
+                <div class="d-flex justify-content-between mb-3">
+                    <h3>Promocje</h3>
+                    <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addPromoModal">Dodaj Promocję</button>
+                </div>
+                <table class="table"><tbody id="promotionsTableBody"></tbody></table>
+            </div>
+
+            <!-- Karty Lojalnościowe -->
+            <div class="tab-pane fade" id="cards">
+                <div class="d-flex justify-content-between mb-3">
+                    <h3>Karty</h3>
+                    <div class="input-group w-25">
+                        <input type="text" id="newCardBarcode" class="form-control" placeholder="Kod karty">
+                        <button class="btn btn-primary" onclick="addLoyaltyCard()">Dodaj</button>
+                    </div>
+                </div>
+                <table class="table"><tbody id="cardsTableBody"></tbody></table>
+            </div>
+
+            <!-- Pracownicy -->
+            <div class="tab-pane fade" id="employees">
+                <h3>Pracownicy</h3>
+                <button class="btn btn-primary mb-3" onclick="showAddEmployeeModal()">Dodaj Pracownika</button>
+                <table class="table"><tbody id="employeesTableBody"></tbody></table>
+            </div>
+
+            <!-- Ustawienia -->
+            <div class="tab-pane fade" id="settings">
+                <div class="row">
+                    <div class="col-md-8">
+                        <div class="card p-4">
+                            <h3>Konfiguracja Sklepu</h3>
+                            <form id="settingsForm" class="row g-3 mt-2">
+                                <div class="col-md-6">
+                                    <label class="form-label">Nazwa Sklepu</label>
+                                    <input type="text" class="form-control" id="settingStoreName" placeholder="np. Demo Market">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">NIP</label>
+                                    <input type="text" class="form-control" id="settingNip" placeholder="000-000-00-00">
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label">Adres (widoczny na paragonie)</label>
+                                    <input type="text" class="form-control" id="settingAddress" placeholder="ul. Przykładowa 1, 00-000 Miasto">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Waluta</label>
+                                    <input type="text" class="form-control" id="settingCurrency" value="zł">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">VAT Domyślny (%)</label>
+                                    <input type="number" class="form-control" id="settingDefaultVat" value="23">
+                                </div>
+                                <div class="col-12 mt-4">
+                                    <button type="button" class="btn btn-success p-3 w-100" onclick="saveSettings()">💾 ZAPISZ WSZYSTKIE USTAWIENIA</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card p-4 mb-3">
+                            <h5>Branding</h5>
+                            <div class="text-center mb-3">
+                                <img id="currentLogoPreview" src="" class="logo-preview mb-2" style="max-height: 100px;">
+                            </div>
+                            <input type="file" class="form-control mb-2" id="logoUploadInput">
+                            <button type="button" class="btn btn-primary w-100" onclick="uploadLogo()">Zmień Logo</button>
+                        </div>
+                        <div class="card p-4 border-danger">
+                            <h5 class="text-danger">Strefa Niebezpieczna</h5>
+                            <p class="small text-muted">Te operacje są nieodwracalne!</p>
+                            <button class="btn btn-outline-danger btn-sm w-100" onclick="resetSystem()">⚠️ Reset do ustawień fabrycznych</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System -->
+            <div class="tab-pane fade" id="system">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card mb-3">
+                            <div class="card-header bg-dark text-white">Status Systemu</div>
+                            <div class="card-body">
+                                <p>Wersja: <strong id="sysVersion">--</strong></p>
+                                <p>Status: <span id="sysStatus" class="badge bg-success">Online</span></p>
+                                <hr>
+                                <button class="btn btn-warning w-100" id="btnMaintenance" onclick="toggleMaintenance()">Włącz Tryb Serwisowy</button>
+                                <small class="text-muted">Blokuje kasę przed klientami (np. na czas inwentaryzacji).</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card mb-3">
+                            <div class="card-header">Kopia Zapasowa</div>
+                            <div class="card-body">
+                                <p>Pobierz wszystkie dane (JSON) jako plik ZIP.</p>
+                                <a href="/api/system/backup" class="btn btn-primary w-100">Pobierz Backup</a>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">Aktualizacja</div>
+                            <div class="card-body">
+                <p id="updateStatus" class="mb-2">Wersja aplikacji: <span id="appVersion">—</span></p>
+                <button id="checkUpdatesButton" class="btn btn-outline-primary w-100" onclick="checkUpdates()">Sprawdź aktualizacje</button>
+                <div id="updateInfo" class="mt-2" style="display:none;">
+                    <p id="updateMessage" class="alert alert-info mb-2"></p>
+                    <button id="downloadUpdateButton" class="btn btn-success w-100" onclick="downloadUpdate()" style="display:none;">Pobierz aktualizację</button>
+                    <button id="installUpdateButton" class="btn btn-success w-100" onclick="installUpdate()" style="display:none;">Uruchom ponownie i zainstaluj</button>
+                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Produktu -->
+    <div class="modal fade" id="addProductModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header"><h5>Produkt</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <form id="productForm">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label">Kod</label><input type="text" class="form-control mb-2" name="barcode" required>
+                                <label class="form-label">Nazwa</label><input type="text" class="form-control mb-2" name="name" required>
+                                <label class="form-label">Cena</label><input type="number" step="0.01" class="form-control mb-2" name="price" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Kategoria</label><input type="text" class="form-control mb-2" name="category" list="categorySuggestions" required><datalist id="categorySuggestions"></datalist>
+                                <label class="form-label">Jednostka</label><select class="form-select mb-2" name="unit"><option value="szt.">szt.</option><option value="kg">kg</option></select>
+                                <label class="form-label">Zdjęcie</label><input type="file" class="form-control" id="productImageInput">
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer"><button class="btn btn-primary" onclick="saveProduct()">Zapisz</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/assets/vendor/bootstrap.bundle.min.js"></script>
+    <script>
+        const API_URL = '/api';
+        let currentPin = "";
+        window.desktopAPI.getVersion().then(version => {
+            document.getElementById('appVersion').textContent = version;
+        });
+
+        // --- AUTH LOGIC ---
+        function initNumpad() {
+            const grid = document.getElementById('loginNumpad');
+            grid.innerHTML = "";
+            for(let i=1; i<=9; i++) grid.innerHTML += `<button class="btn btn-outline-dark p-3" onclick="pressPin('${i}')">${i}</button>`;
+            grid.innerHTML += `<button class="btn btn-danger p-3" onclick="clearPin()">C</button>`;
+            grid.innerHTML += `<button class="btn btn-outline-dark p-3" onclick="pressPin('0')">0</button>`;
+            grid.innerHTML += `<button class="btn btn-success p-3" onclick="submitLogin()">OK</button>`;
+        }
+
+        function pressPin(n) { if(currentPin.length < 4) currentPin += n; updatePinDisplay(); }
+        function clearPin() { currentPin = ""; updatePinDisplay(); }
+        function updatePinDisplay() { document.getElementById('pinDisplay').textContent = "*".repeat(currentPin.length) || "----"; }
+
+        async function submitLogin() {
+            try {
+                const res = await fetch(`${API_URL}/login`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ pin: currentPin })
+                });
+                if(res.ok) {
+                    const data = await res.json();
+                    document.getElementById('loginOverlay').style.display = 'none';
+                    document.getElementById('adminContent').style.display = 'block';
+                    document.getElementById('userName').textContent = data.name;
+                    sessionStorage.setItem('adminToken', 'active');
+                    loadAll();
+                } else {
+                    alert("Błędny PIN!");
+                    clearPin();
+                }
+            } catch(e) { alert("Błąd połączenia!"); }
+        }
+
+        function logout() { sessionStorage.clear(); location.reload(); }
+
+        // --- DATA LOADERS ---
+        async function loadAll() {
+            loadProducts();
+            loadEmployees();
+            loadSettings();
+            loadPromotions();
+            loadLoyaltyCards();
+            loadBanners();
+            checkSystemStatus();
+        }
+
+        async function checkSystemStatus() {
+            const res = await fetch(`${API_URL}/system/status`);
+            const data = await res.json();
+            document.getElementById('sysVersion').textContent = data.version;
+            const btn = document.getElementById('btnMaintenance');
+            if (data.maintenance) {
+                btn.textContent = "Wyłącz Tryb Serwisowy";
+                btn.className = "btn btn-danger w-100";
+                document.getElementById('sysStatus').textContent = "TRYB SERWISOWY";
+                document.getElementById('sysStatus').className = "badge bg-warning text-dark";
+            } else {
+                btn.textContent = "Włącz Tryb Serwisowy";
+                btn.className = "btn btn-warning w-100";
+                document.getElementById('sysStatus').textContent = "Online";
+                document.getElementById('sysStatus').className = "badge bg-success";
+            }
+        }
+
+        async function toggleMaintenance() {
+            const current = document.getElementById('btnMaintenance').textContent.includes('Wyłącz');
+            await fetch(`${API_URL}/system/maintenance`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ active: !current })
+            });
+            checkSystemStatus();
+        }
+
+        async function checkUpdates() {
+            document.getElementById('updateInfo').style.display = 'block';
+            document.getElementById('updateMessage').textContent = 'Sprawdzanie dostępności aktualizacji…';
+            document.getElementById('checkUpdatesButton').disabled = true;
+            const result = await window.desktopAPI.checkUpdates();
+            document.getElementById('checkUpdatesButton').disabled = false;
+            if (!result.success) showUpdateState({ state: 'error', message: result.message });
+        }
+
+        async function downloadUpdate() {
+            document.getElementById('updateMessage').textContent = 'Pobieranie aktualizacji…';
+            await window.desktopAPI.downloadUpdate();
+        }
+
+        function installUpdate() { window.desktopAPI.installUpdate(); }
+
+        function showUpdateState(update) {
+            const info = document.getElementById('updateInfo');
+            const message = document.getElementById('updateMessage');
+            const download = document.getElementById('downloadUpdateButton');
+            const install = document.getElementById('installUpdateButton');
+            info.style.display = 'block';
+            download.style.display = 'none';
+            install.style.display = 'none';
+            if (update.state === 'checking') message.textContent = 'Sprawdzanie dostępności aktualizacji…';
+            if (update.state === 'not-available') message.textContent = 'Aplikacja jest aktualna.';
+            if (update.state === 'available') { message.textContent = `Dostępna wersja ${update.version}.`; download.style.display = 'block'; }
+            if (update.state === 'downloading') message.textContent = `Pobieranie aktualizacji: ${update.percent}%`;
+            if (update.state === 'downloaded') { message.textContent = `Wersja ${update.version} jest gotowa do instalacji.`; install.style.display = 'block'; }
+            if (update.state === 'error') message.textContent = `Nie udało się sprawdzić aktualizacji: ${update.message}`;
+        }
+
+        window.desktopAPI.onUpdateState(showUpdateState);
+
+        async function loadProducts() {
+            const res = await fetch(`${API_URL}/products`);
+            const data = await res.json();
+            const categories = [...new Set(data.map(p => p.category))];
+            document.getElementById('categorySuggestions').innerHTML = categories.map(c => `<option value="${c}">`).join('');
+            document.getElementById('productsTableBody').innerHTML = data.map(p => `
+                <tr><td>${p.barcode}</td><td>${p.name}</td><td>${p.price.toFixed(2)} zł</td><td>${p.category}</td><td><button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.barcode}')">Usuń</button></td></tr>
+            `).join('');
+        }
+
+        async function loadBanners() {
+            const res = await fetch(`${API_URL}/banners`);
+            const banners = await res.json();
+            document.getElementById('bannersList').innerHTML = banners.map(b => `
+                <div class="col-md-4 mb-3">
+                    <div class="card">
+                        <img src="${b.path}" class="card-img-top" style="height: 150px; object-fit: cover;">
+                        <div class="card-body p-2 text-center">
+                            <button class="btn btn-danger btn-sm" onclick="deleteBanner(${b.id})">Usuń</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function uploadBanner() {
+            const input = document.getElementById('bannerUpload');
+            if(!input.files[0]) return;
+            const fd = new FormData();
+            fd.append('banner', input.files[0]);
+            await fetch(`${API_URL}/upload-banner`, { method: 'POST', body: fd });
+            loadBanners();
+        }
+
+        async function deleteBanner(id) {
+            if(confirm('Usunąć baner?')) {
+                await fetch(`${API_URL}/banners/${id}`, { method: 'DELETE' });
+                loadBanners();
+            }
+        }
+
+        // --- (Rest of existing functions updated for consistency) ---
+        async function saveProduct() {
+            const form = document.getElementById('productForm');
+            const fileInput = document.getElementById('productImageInput');
+            let imagePath = null;
+            if (fileInput.files.length > 0) {
+                const fd = new FormData(); fd.append('image', fileInput.files[0]);
+                const imgRes = await fetch(`${API_URL}/upload-product-image`, { method: 'POST', body: fd });
+                const imgData = await imgRes.json(); imagePath = imgData.imagePath;
+            }
+            const data = Object.fromEntries(new FormData(form));
+            data.price = parseFloat(data.price);
+            data.weight = data.unit === 'kg';
+            if (imagePath) data.imagePath = imagePath;
+            await fetch(`${API_URL}/products`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
+            bootstrap.Modal.getInstance(document.getElementById('addProductModal')).hide();
+            loadProducts();
+        }
+
+        async function deleteProduct(b) { if(confirm('Usunąć?')) { await fetch(`${API_URL}/products/${b}`, {method:'DELETE'}); loadProducts(); } }
+        async function loadLoyaltyCards() { 
+            const res = await fetch(`${API_URL}/loyalty-cards`); const cards = await res.json();
+            document.getElementById('cardsTableBody').innerHTML = cards.map(c => `<tr><td>${c}</td><td><button class="btn btn-danger btn-sm" onclick="deleteLoyaltyCard('${c}')">Usuń</button></td></tr>`).join('');
+        }
+        async function addLoyaltyCard() { const b = document.getElementById('newCardBarcode').value; await fetch(`${API_URL}/loyalty-cards`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({barcode:b})}); loadLoyaltyCards(); }
+        async function deleteLoyaltyCard(b) { await fetch(`${API_URL}/loyalty-cards/${b}`, {method:'DELETE'}); loadLoyaltyCards(); }
+        async function loadEmployees() {
+            const res = await fetch(`${API_URL}/employees`); const data = await res.json();
+            document.getElementById('employeesTableBody').innerHTML = data.map(e => `<tr><td>${e.id}</td><td>${e.name}</td><td>${e.role}</td><td><button class="btn btn-danger btn-sm" onclick="deleteEmployee('${e.id}')">Usuń</button></td></tr>`).join('');
+        }
+        async function showAddEmployeeModal() { const n = prompt("Imię:"); const p = prompt("PIN:"); if(n&&p) { await fetch(`${API_URL}/employees`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:'EMP'+Date.now(), name:n, pin:p, role:'staff'})}); loadEmployees(); } }
+                async function loadSettings() {
+                    const res = await fetch(`${API_URL}/settings`);
+                    const data = await res.json();
+                    document.getElementById('settingStoreName').value = data.storeName || "";
+                    document.getElementById('settingNip').value = data.nip || "";
+                    document.getElementById('settingAddress').value = data.address || "";
+                    document.getElementById('settingCurrency').value = data.currency || "zł";
+                    document.getElementById('settingDefaultVat').value = data.defaultVat || 23;
+                    document.getElementById('currentLogoPreview').src = (data.logoPath || '/assets/self-checkout.svg') + '?t=' + Date.now();
+                }
+        
+                async function saveSettings() {
+                    const data = {
+                        storeName: document.getElementById('settingStoreName').value,
+                        nip: document.getElementById('settingNip').value,
+                        address: document.getElementById('settingAddress').value,
+                        currency: document.getElementById('settingCurrency').value,
+                        defaultVat: document.getElementById('settingDefaultVat').value,
+                        logoPath: document.getElementById('currentLogoPreview').src.split('?')[0].replace(window.location.origin, '')
+                    };
+                    await fetch(`${API_URL}/settings`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(data)
+                    });
+                    alert('Ustawienia zapisane!');
+                }
+        
+                async function resetSystem() {
+                    if(confirm("CZY NA PEWNO? To usunie wszystkie produkty, transakcje i przywróci domyślne ustawienia!")) {
+                        alert("Funkcja wstrzymana ze względów bezpieczeństwa. Skontaktuj się z deweloperem.");
+                    }
+                }
+        
+        async function uploadLogo() { const fd = new FormData(); fd.append('logo', document.getElementById('logoUploadInput').files[0]); await fetch(`${API_URL}/upload-logo`, {method:'POST', body:fd}); loadSettings(); }
+        
+        // --- Promocje Placeholder Logic ---
+        async function loadPromotions() {
+            const [pRes, prodRes] = await Promise.all([fetch(`${API_URL}/promotions`), fetch(`${API_URL}/products`)]);
+            const promos = await pRes.json(); const products = await prodRes.json();
+            document.getElementById('promotionsTableBody').innerHTML = promos.map(p => {
+                const prod = products.find(pr => pr.barcode === p.barcode);
+                return `<tr><td>${prod?prod.name:p.barcode}</td><td>${p.newPrice.toFixed(2)} zł</td><td><button class="btn btn-danger btn-sm" onclick="deletePromo('${p.barcode}')">Usuń</button></td></tr>`;
+            }).join('');
+        }
+
+        initNumpad();
+        if(sessionStorage.getItem('adminToken')) {
+            document.getElementById('loginOverlay').style.display = 'none';
+            document.getElementById('adminContent').style.display = 'block';
+            loadAll();
+        }
+    </script>
+</body>
+</html>
