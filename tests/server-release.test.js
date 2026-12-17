@@ -100,6 +100,11 @@ test('release smoke: core server features and authorization', async () => {
     }
     const adminMarkupNetwork = await (await request('/admin')).text();
     for (const feature of ['networkCard', 'networkAddresses', 'posSetupWindows', 'posSetupLinux']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+
+    // HUB-344: dźwięki interfejsu generowane w Web Audio + przełącznik w panelu admina.
+    for (const feature of ['playUiSound', 'UI_SOUNDS', 'uiSoundsAllowed']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
+    for (const kind of ['tap', 'select', 'add', 'remove', 'error', 'success']) assert.ok(posScript.includes(`${kind}:`), `ui sound ${kind} is defined`);
+    assert.ok(adminMarkupNetwork.includes('settingUiSounds'), 'admin panel includes the ui sounds switch');
     assert.equal((await json('/api/auth/me', { cookie: admin.cookie })).data.authenticated, true);
 
     const changed = await json('/api/auth/change-pin', {

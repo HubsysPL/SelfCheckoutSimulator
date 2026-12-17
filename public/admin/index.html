@@ -198,6 +198,14 @@
                                     <select class="form-select" id="settingDefaultVat"><option value="23">23%</option><option value="8">8%</option><option value="5">5%</option><option value="0">0%</option></select>
                                     <div class="form-text">Podpowiedź używana przy dodawaniu produktów. Każdy produkt może mieć własną stawkę używaną do wyliczenia PTU na paragonie.</div>
                                 </div>
+                                <div class="col-12">
+                                    <div class="form-check form-switch mt-2">
+                                        <input class="form-check-input" type="checkbox" id="settingUiSounds" checked>
+                                        <label class="form-check-label" for="settingUiSounds">Dźwięki interfejsu</label>
+                                    </div>
+                                    <div class="form-text">Krótkie sygnały potwierdzające naciśnięcie klawisza i wybór opcji (numeryczna, metoda płatności, dodanie/usunięcie produktu) — tak jak w kasach samoobsługowych. Dźwięki są generowane w aplikacji, więc nie wymagają plików audio.</div>
+                                </div>
+
                                 <div class="col-12 mt-4">
                                     <button type="button" class="btn btn-success p-3 w-100" onclick="saveSettings()">💾 ZAPISZ WSZYSTKIE USTAWIENIA</button>
                                 </div>
@@ -993,6 +1001,7 @@ npm start</code></pre>
                     document.getElementById('settingAddress').value = data.address || "";
                     document.getElementById('settingCurrency').value = data.currency || "zł";
                     document.getElementById('settingDefaultVat').value = data.defaultVat ?? 23;
+                    document.getElementById('settingUiSounds').checked = data.uiSounds !== false;
                     document.getElementById('currentLogoPreview').src = (data.logoPath || '/assets/self-checkout.svg') + '?t=' + Date.now();
                 }
 
@@ -1048,6 +1057,7 @@ npm start</code></pre>
                         address: document.getElementById('settingAddress').value,
                         currency: document.getElementById('settingCurrency').value,
                         defaultVat: document.getElementById('settingDefaultVat').value,
+                        uiSounds: document.getElementById('settingUiSounds').checked,
                         logoPath: document.getElementById('currentLogoPreview').src.split('?')[0].replace(window.location.origin, '')
                     };
                     await fetch(`${API_URL}/settings`, {

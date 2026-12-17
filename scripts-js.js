@@ -21,6 +21,66 @@ let voiceTriggerMap = {};
 let barcodeFocusInterval;
 const barcodeInput = document.getElementById('barcodeInput');
 
+// --- Dźwięki interfejsu (HUB-344) ---
+// Syntezowane krótkie sygnały (jak klikanie w Biedronce/Lidlu) — bez plików audio,
+// więc startują natychmiast i nie blokują UI. Wyłączane w Ustawieniach panelu admina.
+const UI_SOUNDS = {
+    tap:     { freq: 1180, duration: 0.035, gain: 0.10, type: 'sine' },
+    select:  { freq: 880,  duration: 0.070, gain: 0.11, type: 'triangle', slide: 1.35 },
+    add:     { freq: 660,  duration: 0.060, gain: 0.11, type: 'triangle', slide: 1.6 },
+    remove:  { freq: 520,  duration: 0.090, gain: 0.10, type: 'triangle', slide: 0.62 },
+    error:   { freq: 240,  duration: 0.150, gain: 0.12, type: 'square' },
+    success: { freq: 700,  duration: 0.060, gain: 0.11, type: 'triangle', slide: 1.3, second: { freq: 1040, delay: 0.075 } }
+};
+
+let uiAudioContext = null;
+let uiSoundsEnabled = true;
+
+function uiSoundsAllowed() {
+    if (uiSoundsEnabled === false) return false;
+    if (storeSettings && storeSettings.uiSounds === false) return false;
+    return true;
+}
+
+function getUiAudioContext() {
+    if (uiAudioContext) return uiAudioContext;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    uiAudioContext = new Ctor();
+    return uiAudioContext;
+}
+
+function playUiTone(ctx, spec, startAt) {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = spec.type || 'sine';
+    oscillator.frequency.setValueAtTime(spec.freq, startAt);
+    if (spec.slide) oscillator.frequency.exponentialRampToValueAtTime(Math.max(60, spec.freq * spec.slide), startAt + spec.duration);
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(spec.gain, startAt + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + spec.duration);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(startAt);
+    oscillator.stop(startAt + spec.duration + 0.02);
+}
+
+function playUiSound(kind) {
+    if (!uiSoundsAllowed()) return;
+    const spec = UI_SOUNDS[kind];
+    if (!spec) return;
+    const ctx = getUiAudioContext();
+    if (!ctx) return;
+    try {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const now = ctx.currentTime + 0.001;
+        playUiTone(ctx, spec, now);
+        if (spec.second) playUiTone(ctx, spec.second, now + spec.second.delay);
+    } catch (error) {
+        // Dźwięki są dodatkiem — błąd nie może zepsuć interfejsu.
+    }
+}
+
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
@@ -234,6 +294,7 @@ async function loadSettings() {
 // --- Start Screen Logic ---
 
 function hideStartScreen() {
+    playUiSound('select');
     if (updateRequested) { beginManagedUpdate(); return; }
     const screen = document.getElementById('startScreen');
     if (screen) {
@@ -339,6 +400,7 @@ function addToCart(product, quantity) {
     }
 
     updateDisplay();
+    playUiSound('add');
     showAlert('Dodano: ' + product.name, 'success');
 }
 
@@ -347,6 +409,7 @@ function removeFromCart(index) {
     cart.splice(index, 1);
     if (cart.length === 0) activeSaleId = null;
     updateDisplay();
+    playUiSound('remove');
     if (updateRequested && cart.length === 0) beginManagedUpdate();
 }
 
@@ -546,8 +609,9 @@ function appendToWeight(v) {
     const input = document.getElementById('weightInput');
     if ((v === ',' || v === '.') && (input.value.includes(',') || input.value.includes('.'))) return;
     input.value += v; 
+    playUiSound('tap');
 }
-function clearWeight() { document.getElementById('weightInput').value = ''; }
+function clearWeight() { document.getElementById('weightInput').value = ''; playUiSound('remove'); }
 function cancelWeight() { 
     document.getElementById('weightModal').classList.remove('show'); 
     currentWeightProduct = null;
@@ -573,8 +637,8 @@ function showQuantityModal(idx) {
     document.getElementById('quantityModal').classList.add('show');
     playVoiceEvent('quantity-required');
 }
-function appendToQuantity(v) { document.getElementById('quantityInput').value += v; }
-function clearQuantity() { document.getElementById('quantityInput').value = ''; }
+function appendToQuantity(v) { document.getElementById('quantityInput').value += v; playUiSound('tap'); }
+function clearQuantity() { document.getElementById('quantityInput').value = ''; playUiSound('remove'); }
 function cancelQuantity() { document.getElementById('quantityModal').classList.remove('show'); }
 function confirmQuantity() {
     const val = document.getElementById('quantityInput').value.replace(',', '.');
@@ -688,6 +752,7 @@ function isValidPolishNip(value) {
 function closePaymentModal() { document.getElementById('paymentModal').classList.remove('show'); }
 
 async function processPayment(method) {
+    playUiSound('select');
     showLoading('paymentLoading', true);
 
     const nipInput = document.getElementById('buyerNipInput');
@@ -852,6 +917,7 @@ function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardC
 }
 
 function closeReceiptModal() {
+    playUiSound('success');
     document.getElementById('receiptModal').classList.remove('show');
     showStartScreen();
     if (updateRequested) beginManagedUpdate();
