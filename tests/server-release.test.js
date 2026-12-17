@@ -125,6 +125,15 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal(repoDetail.response.status, 200, 'transaction detail is available');
     assert.equal(repoDetail.data.data.receiptCode, createdCode, 'stored transaction keeps its receipt code');
     for (const feature of ['transactionsTableBody', 'transactionsPosFilter', 'transactionsCodeFilter', 'transactionDetailModal']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+
+    // HUB-339: emulator terminala płatniczego — moduł, scenariusze i neutralność.
+    assert.equal((await request('/payment-terminal.js')).status, 200, 'payment terminal emulator module is served');
+    const terminalModule = await (await request('/payment-terminal.js')).text();
+    for (const feature of ['terminalEmulator', 'authorize', 'MAX_ATTEMPTS', 'TIMEOUT_MS']) assert.ok(terminalModule.includes(feature), `terminal module includes ${feature}`);
+    for (const scenario of ['approve', 'decline', 'error', 'timeout', 'cancel']) assert.ok(terminalModule.includes(scenario), `terminal scenario ${scenario} is supported`);
+    assert.ok(!/ingenico|verifone|paypass|amex|visa|mastercard/i.test(terminalModule), 'terminal emulator stays neutral — no operator brands');
+    assert.ok(posScript.includes('terminalEmulator.authorize'), 'POS asks the terminal emulator before committing the transaction');
+    assert.ok(adminMarkupNetwork.includes('settingPaymentTerminalEmulator'), 'admin panel includes the terminal emulator switch');
     assert.equal((await json('/api/auth/me', { cookie: admin.cookie })).data.authenticated, true);
 
     const changed = await json('/api/auth/change-pin', {

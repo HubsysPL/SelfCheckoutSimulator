@@ -7,10 +7,10 @@ Self Checkout Simulator ma pozostać neutralnym, konfigurowalnym środowiskiem d
 ## Najbliższe prace
 
 - Utrzymać poprawne podliczanie koszyka po stronie serwera. Przed wyborem płatności kasa pobiera wycenę; transakcja jest odrzucana do ponownego potwierdzenia, jeśli cena zmieniła się od wyświetlenia sumy.
-- Na symulowanym paragonie pokazywać dla każdej pozycji ilość, cenę jednostkową i wartość wiersza, a także sumę oraz podsumowanie VAT/PTU.
+- Na symulowanym paragonie pokazywać dla każdej pozycji ilość, cenę jednostkową i wartość wiersza, a także sumę oraz podsumowanie VAT/PTU. Realizowane: paragon w układzie e-paragonu (kolumny Nazwa/PTU/Ilość/Cena/Wartość, grupy podatkowe A–D, suma PTU i suma PLN, rozbicie płatności, numer kasy i transakcji, kod paragonu).
 - Przy zeskanowanej karcie lojalnościowej umieszczać jej numer na paragonie i pokazywać łączną oszczędność względem cen katalogowych.
 - Dokończyć weryfikację aktualizacji, statusów poszczególnych kas, etapów i procentu postępu. Kasa kończy aktywną sprzedaż przed przejściem w tryb aktualizacji.
-- Utrzymać czytelny numer wersji oraz objaśnienia ustawień, komunikatów głosowych i konfiguracji kolejnych kas.
+- Utrzymać czytelny numer wersji oraz objaśnienia ustawień, komunikatów głosowych i konfiguracji kolejnych kas. Realizowane: karta z adresami serwera w sieci (adres, panel admina, kasa) z automatycznym uzupełnianiem komend dla kolejnych kas oraz krótkie dźwięki interfejsu (klikanie, wybór opcji) z przełącznikiem w Ustawieniach.
 - Sprawdzić pakowanie aplikacji i ikonę w AppImage oraz przygotować komplet testów przed kolejnym wydaniem.
 
 ## Obsługa jednego sklepu i wielu kas
@@ -29,12 +29,13 @@ Panel administracyjny ma zarządzać wieloma kasami, pokazywać ich dostępnoś�
 - Kupony i promocje są częścią konfigurowalnego katalogu symulatora.
 - Komunikaty głosowe mają osobne nagrania oraz konfigurację zdarzenia, które je odtwarza.
 - E-paragony można rozważyć później jako eksport lub lokalny plik; wysyłka wymagałaby osobnego, konfigurowalnego kanału.
+- Serwer jest centralnym repozytorium transakcji ze wszystkich kas: zapisuje kod paragonu, pozycje, NIP nabywcy i rozbicie VAT, a panel administratora udostępnia listę transakcji z filtrami (kasa, zakres dat, kod paragonu), eksportem CSV i szczegółami. To źródło danych dla przyszłych e-paragonów.
 
 ## Moduły dodatkowe i wtyczki — etap późniejszy
 
 Wtyczki nie muszą być dostępne w pierwszym wydaniu. Docelowo panel administratora powinien umożliwiać przeglądanie katalogu wtyczek, instalowanie, włączanie/wyłączanie i konfigurację modułów. Przed publikacją katalogu należy ustalić format manifestu, uprawnienia, zgodność wersji, podpisywanie paczek oraz sposób aktualizacji i usuwania.
 
-Pierwszym kandydatem jest emulator terminala płatniczego do demonstracji przebiegu płatności, anulowania i błędów. Ma działać wyłącznie symulacyjnie i być niezależny od prawdziwych operatorów oraz urządzeń. Marka Ingenico może służyć jako ogólna inspiracja funkcjonalna, ale interfejs i grafika powinny pozostać neutralne.
+Pierwszym kandydatem jest emulator terminala płatniczego do demonstracji przebiegu płatności, anulowania i błędów. Ma działać wyłącznie symulacyjnie i być niezależny od prawdziwych operatorów oraz urządzeń. Marka Ingenico może służyć jako ogólna inspiracja funkcjonalna, ale interfejs i grafika powinny pozostać neutralne. Szczegółowy plan wdrożenia (punkt integracji, scenariusze, limity, kryteria akceptacji) opisuje [docs/PAYMENT_TERMINAL_EMULATOR.md](PAYMENT_TERMINAL_EMULATOR.md).
 
 ## Założenia bezpieczeństwa
 

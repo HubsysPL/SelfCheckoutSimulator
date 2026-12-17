@@ -206,6 +206,24 @@
                                     </div>
                                     <div class="form-text">Krótkie sygnały potwierdzające naciśnięcie klawisza i wybór opcji (numeryczna, metoda płatności, dodanie/usunięcie produktu) — tak jak w kasach samoobsługowych. Dźwięki są generowane w aplikacji, więc nie wymagają plików audio.</div>
                                 </div>
+                                <div class="col-12">
+                                    <div class="form-check form-switch mt-2">
+                                        <input class="form-check-input" type="checkbox" id="settingPaymentTerminalEmulator">
+                                        <label class="form-check-label" for="settingPaymentTerminalEmulator">Emulator terminala płatniczego</label>
+                                    </div>
+                                    <div class="form-text">Moduł demonstracyjny: dodatkowy ekran „Terminal płatniczy (symulator)” w kasie. Nie łączy się z żadnym prawdziwym operatorem ani urządzeniem. Plan: docs/PAYMENT_TERMINAL_EMULATOR.md</div>
+                                </div>
+                                <div class="col-md-6" id="paymentTerminalScenarioField" style="display:none;">
+                                    <label class="form-label">Scenariusz emulatora</label>
+                                    <select class="form-select" id="settingPaymentTerminalScenario">
+                                        <option value="approve">Akceptacja (płatność przechodzi)</option>
+                                        <option value="decline">Odrzucenie (terminal odmawia)</option>
+                                        <option value="error">Błąd techniczny</option>
+                                        <option value="timeout">Brak odpowiedzi (timeout)</option>
+                                        <option value="cancel">Anulowanie przez klienta</option>
+                                    </select>
+                                    <div class="form-text">Scenariusz używany przy każdej płatności w symulatorze.</div>
+                                </div>
 
                                 <div class="col-12 mt-4">
                                     <button type="button" class="btn btn-success p-3 w-100" onclick="saveSettings()">💾 ZAPISZ WSZYSTKIE USTAWIENIA</button>
@@ -1165,6 +1183,9 @@ npm start</code></pre>
                     document.getElementById('settingCurrency').value = data.currency || "zł";
                     document.getElementById('settingDefaultVat').value = data.defaultVat ?? 23;
                     document.getElementById('settingUiSounds').checked = data.uiSounds !== false;
+                    document.getElementById('settingPaymentTerminalEmulator').checked = data.paymentTerminalEmulator === true;
+                    document.getElementById('settingPaymentTerminalScenario').value = data.paymentTerminalScenario || 'approve';
+                    document.getElementById('paymentTerminalScenarioField').style.display = data.paymentTerminalEmulator === true ? '' : 'none';
                     document.getElementById('currentLogoPreview').src = (data.logoPath || '/assets/self-checkout.svg') + '?t=' + Date.now();
                 }
 
@@ -1174,6 +1195,10 @@ npm start</code></pre>
                     if (network.lanUrls && network.lanUrls.length) return network.lanUrls[0].serverUrl;
                     return null;
                 }
+
+                document.getElementById('settingPaymentTerminalEmulator').addEventListener('change', event => {
+                    document.getElementById('paymentTerminalScenarioField').style.display = event.target.checked ? '' : 'none';
+                });
 
                 async function loadNetworkAddresses() {
                     const container = document.getElementById('networkAddresses');
@@ -1221,6 +1246,8 @@ npm start</code></pre>
                         currency: document.getElementById('settingCurrency').value,
                         defaultVat: document.getElementById('settingDefaultVat').value,
                         uiSounds: document.getElementById('settingUiSounds').checked,
+                        paymentTerminalEmulator: document.getElementById('settingPaymentTerminalEmulator').checked,
+                        paymentTerminalScenario: document.getElementById('settingPaymentTerminalScenario').value,
                         logoPath: document.getElementById('currentLogoPreview').src.split('?')[0].replace(window.location.origin, '')
                     };
                     await fetch(`${API_URL}/settings`, {

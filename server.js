@@ -211,6 +211,7 @@ app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin', 'index.html')));
 app.get('/pos', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/scripts-js.js', (req, res) => res.sendFile(path.join(__dirname, 'scripts-js.js')));
+app.get('/payment-terminal.js', (req, res) => res.sendFile(path.join(__dirname, 'payment-terminal.js')));
 app.get('/src/app.css', (req, res) => res.sendFile(path.join(__dirname, 'src', 'app.css')));
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use('/src/audio', express.static(path.join(__dirname, 'src', 'audio')));
@@ -489,7 +490,7 @@ async function downloadStandaloneServerBundle(version, assetUrl, reportProgress)
         }
         reportProgress(88);
         const archive = new AdmZip(Buffer.concat(chunks));
-        const allowed = new Set(['package.json', 'package-lock.json', 'server.js', 'server-update-helper.js', 'index.html', 'scripts-js.js', 'public', 'assets', 'src', 'node_modules']);
+        const allowed = new Set(['package.json', 'package-lock.json', 'server.js', 'server-update-helper.js', 'index.html', 'scripts-js.js', 'payment-terminal.js', 'public', 'assets', 'src', 'node_modules']);
         for (const entry of archive.getEntries()) {
             const normalized = String(entry.entryName || '').replace(/\\/g, '/');
             const parts = normalized.split('/');

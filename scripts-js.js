@@ -271,7 +271,15 @@ async function loadSettings() {
     try {
         const res = await fetch(`${API_URL}/settings`);
         storeSettings = await res.json();
-        
+
+        // Emulator terminala płatniczego (HUB-339) — ustawienia z panelu admina.
+        if (window.terminalEmulator && typeof window.terminalEmulator.setEnabled === 'function') {
+            window.terminalEmulator.setEnabled(storeSettings.paymentTerminalEmulator === true);
+            if (typeof window.terminalEmulator.setScenario === 'function') {
+                window.terminalEmulator.setScenario(storeSettings.paymentTerminalScenario || 'approve');
+            }
+        }
+
         if (storeSettings.logoPath) {
             const logoUrl = `${window.location.origin}${storeSettings.logoPath}?t=${Date.now()}`;
             document.getElementById('startStoreLogo').src = logoUrl;
@@ -773,6 +781,29 @@ async function processPayment(method) {
         showLoading('paymentLoading', false);
         showAlert('Odświeżono wycenę. Otwórz ponownie wybór płatności.', 'error');
         return;
+    }
+
+    // Emulator terminala (HUB-339): między wyceną a zapisem transakcji.
+    // Gdy moduł jest wyłączony lub nieobecny, płatność idzie dotychczasową ścieżką.
+    if (window.terminalEmulator && typeof window.terminalEmulator.authorize === 'function' && window.terminalEmulator.isEnabled()) {
+        let terminalResult;
+        try {
+            terminalResult = await window.terminalEmulator.authorize({ method, total, items });
+        } catch (error) {
+            showLoading('paymentLoading', false);
+            showAlert('Emulator terminala zgłosił błąd. Płatność nie została zatwierdzona.', 'error');
+            return;
+        }
+        if (terminalResult.status !== 'APPROVED') {
+            showLoading('paymentLoading', false);
+            if (terminalResult.status === 'CANCELLED') {
+                closePaymentModal();
+                showAlert('Płatność anulowana.', 'info');
+            } else {
+                showAlert(terminalResult.message || 'Terminal odrzucił płatność.', 'error');
+            }
+            return;
+        }
     }
 
     try {
