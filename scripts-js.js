@@ -757,46 +757,85 @@ function confirmBlik() {
     else showAlert('Wpisz 6 cyfr', 'error');
 }
 
+const VAT_GROUPS = { 23: 'A', 8: 'B', 5: 'C', 0: 'D' };
+function vatGroup(rate) { return VAT_GROUPS[Number(rate)] ?? 'A'; }
+function paymentLabel(method) {
+    const labels = { KARTA: 'Karta płatnicza', GOTÓWKA: 'Gotówka', BLIK: 'BLIK' };
+    return labels[method] || method;
+}
+function maskCardCode(code) {
+    const text = String(code);
+    return text.length > 2 ? `${'*'.repeat(Math.max(2, text.length - 2))}${text.slice(-2)}` : text;
+}
 function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardCode = '', savings = 0, transactionId = '', receiptCode = '', saleDate = '') {
     const sale = saleDate ? new Date(saleDate) : new Date();
-    const dateEl = document.getElementById('receiptDate');
+    const pad = value => String(value).padStart(2, '0');
+    const stamp = `${pad(sale.getDate())}.${pad(sale.getMonth() + 1)}.${sale.getFullYear()} ${pad(sale.getHours())}:${pad(sale.getMinutes())}:${pad(sale.getSeconds())}`;
+
     const txEl = document.getElementById('receiptTransactionId');
     const posEl = document.getElementById('receiptPosId');
+    const dateEl = document.getElementById('receiptDate');
     const methodEl = document.getElementById('receiptMethod');
     const codeEl = document.getElementById('receiptCode');
-    if (dateEl) dateEl.textContent = sale.toLocaleString();
+    const numberEl = document.getElementById('receiptNumber');
     if (txEl) txEl.textContent = transactionId ? transactionId.slice(0, 8).toUpperCase() : '—';
     if (posEl) posEl.textContent = POS_ID || '—';
-    if (methodEl) methodEl.textContent = method;
-    if (codeEl) codeEl.textContent = receiptCode ? `Kod paragonu: ${receiptCode}` : '';
+    if (dateEl) dateEl.textContent = stamp;
+    if (methodEl) methodEl.textContent = paymentLabel(method);
+    if (codeEl) codeEl.textContent = receiptCode ? `Kod demonstracyjny: ${receiptCode}` : '';
+    if (numberEl) numberEl.textContent = receiptCode ? `nr: ${receiptCode.slice(-6)}` : '';
+
+    const rows = cart.map(item => {
+        const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
+        const price = Number.isFinite(item.finalPrice) ? item.finalPrice : (promoActive ? item.promotionPrice : item.price);
+        const quantity = item.weight ? item.quantity.toFixed(3) : item.quantity;
+        const unit = item.unit || (item.weight ? 'kg' : 'szt.');
+        const lineTotal = Number.isFinite(item.finalLineTotal) ? item.finalLineTotal : Number((item.quantity * price).toFixed(2));
+        const rate = Number(item.vatRate ?? 23);
+        const basePrice = Number(item.price) || price;
+        const discount = Math.max(0, Number(((basePrice - price) * item.quantity).toFixed(2)));
+        return { name: String(item.name), quantity, unit, price, lineTotal, rate, discount };
+    });
 
     const content = document.getElementById('receiptContent');
-    content.innerHTML = `
-        <div class="receipt-items">
-            ${cart.map(item => {
-                const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
-                const price = Number.isFinite(item.finalPrice) ? item.finalPrice : (promoActive ? item.promotionPrice : item.price);
-                const quantity = item.weight ? item.quantity.toFixed(3) : item.quantity;
-                const unit = item.unit || (item.weight ? 'kg' : 'szt.');
-                const lineTotal = Number.isFinite(item.finalLineTotal) ? item.finalLineTotal : Number((item.quantity * price).toFixed(2));
-                return `
-                    <div class="receipt-row">
-                        <div>
-                            <div class="receipt-name">${escapeHtml(item.name.substring(0, 28))}</div>
-                            <div class="receipt-qty">${quantity} ${escapeHtml(unit)} × ${price.toFixed(2)} zł · VAT ${Number(item.vatRate ?? 23)}%</div>
-                        </div>
-                        <div class="receipt-amount">${lineTotal.toFixed(2)} zł</div>
-                    </div>
-                `;
-            }).join('')}
+    content.innerHTML = rows.map(row => `
+        <div class="receipt-row">
+            <span class="receipt-name">${escapeHtml(row.name.substring(0, 26))}</span>
+            <span class="receipt-group">${vatGroup(row.rate)}</span>
+            <span class="receipt-qty">${row.quantity} ${escapeHtml(row.unit)} ×</span>
+            <span class="receipt-price">${row.price.toFixed(2)}</span>
+            <span class="receipt-amount">${row.lineTotal.toFixed(2)}</span>
         </div>
-        <div class="receipt-separator"></div>
-        <div class="receipt-summary-row"><span>SUMA:</span><strong>${total.toFixed(2)} zł</strong></div>
-        ${vatSummary.length ? `<div class="receipt-vat"><div class="receipt-vat-head"><span>Stawka</span><span>Netto</span><span>PTU</span><span>Brutto</span></div>${vatSummary.map(row => `<div class="receipt-vat-row"><span>${Number(row.rate)}%</span><span>${Number(row.net).toFixed(2)} zł</span><span>${Number(row.tax).toFixed(2)} zł</span><span>${Number(row.gross).toFixed(2)} zł</span></div>`).join('')}</div>` : ''}
-        ${loyaltyCardCode ? `<div class="receipt-meta-row"><span>Karta lojalnościowa:</span><strong>${escapeHtml(loyaltyCardCode)}</strong></div>` : ''}
-        ${savings > 0 ? `<div class="receipt-meta-row"><span>Zaoszczędzono:</span><strong>${Number(savings).toFixed(2)} zł</strong></div>` : ''}
-        ${buyerNip ? `<div class="receipt-meta-row"><span>NIP nabywcy:</span><strong>${escapeHtml(buyerNip)}</strong></div>` : ''}
-    `;
+        ${row.discount > 0 ? `<div class="receipt-row receipt-discount">
+            <span class="receipt-name">OPUST ${escapeHtml(row.name.substring(0, 22))}</span>
+            <span class="receipt-group">${vatGroup(row.rate)}</span>
+            <span class="receipt-qty"></span>
+            <span class="receipt-price"></span>
+            <span class="receipt-amount">-${row.discount.toFixed(2)}</span>
+        </div>` : ''}
+    `).join('');
+
+    const groups = [...vatSummary].sort((a, b) => Number(b.rate) - Number(a.rate));
+    const totalTax = groups.reduce((sum, row) => sum + Number(row.tax || 0), 0);
+    const summaryEl = document.getElementById('receiptSummary');
+    if (summaryEl) {
+        summaryEl.innerHTML = `
+            ${groups.map(row => `<div class="receipt-sum-row"><span>Sprzedaż opodatkowana ${vatGroup(row.rate)}</span><strong>${Number(row.gross).toFixed(2)}</strong></div>`).join('')}
+            ${groups.map(row => `<div class="receipt-sum-row"><span>PTU ${vatGroup(row.rate)} ${Number(row.rate)}%</span><strong>${Number(row.tax).toFixed(2)}</strong></div>`).join('')}
+            ${totalTax > 0 ? `<div class="receipt-sum-row"><span>Suma PTU</span><strong>${totalTax.toFixed(2)}</strong></div>` : ''}
+            <div class="receipt-sum-row receipt-sum-total"><span>Suma PLN</span><strong>${total.toFixed(2)}</strong></div>
+        `;
+    }
+
+    const paymentEl = document.getElementById('receiptPayment');
+    if (paymentEl) {
+        paymentEl.innerHTML = `
+            <div class="receipt-payment-row"><span>${escapeHtml(paymentLabel(method))}</span><strong>${total.toFixed(2)}</strong></div>
+            ${loyaltyCardCode ? `<div class="receipt-payment-row"><span>Numer karty</span><strong>${escapeHtml(maskCardCode(loyaltyCardCode))}</strong></div>` : ''}
+            ${savings > 0 ? `<div class="receipt-payment-row"><span>Zaoszczędzono</span><strong>${Number(savings).toFixed(2)}</strong></div>` : ''}
+            ${buyerNip ? `<div class="receipt-payment-row"><span>NIP nabywcy</span><strong>${escapeHtml(buyerNip)}</strong></div>` : ''}
+        `;
+    }
 
     document.getElementById('receiptModal').classList.add('show');
     playVoiceEvent('sale-completed');

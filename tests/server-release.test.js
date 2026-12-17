@@ -67,7 +67,8 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((await request('/scripts-js.js')).status, 200);
     const posScript = await (await request('/scripts-js.js')).text();
     for (const feature of ['minimumAge', 'buyerNip', 'activeSaleId', 'reportManagedUpdate', 'item.unit || (item.weight ? \'kg\' : \'szt.\')']) assert.ok(posScript.includes(feature), `POS behavior includes ${feature}`);
-    for (const feature of ['/transaction/quote', 'finalLineTotal', 'Karta lojalnościowa:', 'Zaoszczędzono:', 'receiptCode', 'receipt-row', 'receipt-qty', 'receipt-amount', 'Kod paragonu']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
+    for (const feature of ['/transaction/quote', 'finalLineTotal', 'Numer karty', 'Zaoszczędzono', 'receiptCode', 'receipt-row', 'receipt-group', 'Sprzedaż opodatkowana', 'Suma PTU', 'Suma PLN', 'Kod demonstracyjny']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
+    for (const feature of ['receipt-thead', 'receiptSummary', 'receiptPayment', 'receiptNumber']) assert.ok(posMarkup.includes(feature), `receipt markup includes ${feature}`);
     assert.equal((await request('/api/system/status')).headers.get('x-frame-options'), 'DENY');
 
     const blockedWrite = await json('/api/products', { method: 'POST', body: { barcode: 'X', name: 'No', price: 1, category: 'x' } });
