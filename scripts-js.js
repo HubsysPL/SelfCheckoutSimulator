@@ -272,6 +272,11 @@ async function loadSettings() {
         const res = await fetch(`${API_URL}/settings`);
         storeSettings = await res.json();
 
+        // Moduł nagłośnień (HUB-346): muzyka w tle i komunikaty cykliczne.
+        if (window.announcements && typeof window.announcements.init === 'function') {
+            window.announcements.init().catch(() => {});
+        }
+
         // Emulator terminala płatniczego (HUB-339) — ustawienia z panelu admina.
         if (window.terminalEmulator && typeof window.terminalEmulator.setEnabled === 'function') {
             window.terminalEmulator.setEnabled(storeSettings.paymentTerminalEmulator === true);

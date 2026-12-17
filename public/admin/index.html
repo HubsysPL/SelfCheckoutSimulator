@@ -55,6 +55,7 @@
             <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees">Pracownicy</button></li>
             <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
             <li class="nav-item" data-role-manager><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transactions">Transakcje</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#announcements">Nagłośnienia</button></li>
             <li class="nav-item"><button class="nav-link text-primary fw-bold" data-bs-toggle="tab" data-bs-target="#system">⚙️ System</button></li>
         </ul>
 
@@ -268,6 +269,56 @@ npm start</code></pre>
                             <h5 class="text-danger">Strefa Niebezpieczna</h5>
                             <p class="small text-muted">Te operacje są nieodwracalne!</p>
                             <button class="btn btn-outline-danger btn-sm w-100" onclick="resetSystem()">⚠️ Reset do ustawień fabrycznych</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Nagłośnienia (HUB-346) -->
+            <div class="tab-pane fade" id="announcements" data-role-admin>
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card p-4 mb-3">
+                            <h3>Nagłośnienia w sklepie</h3>
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="announcementEnabled">
+                                <label class="form-check-label" for="announcementEnabled">Włącz moduł nagłośnień</label>
+                            </div>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="announcementMusicEnabled">
+                                <label class="form-check-label" for="announcementMusicEnabled">Muzyka w tle</label>
+                            </div>
+                            <label class="form-label">Wariant muzyki</label>
+                            <select class="form-select mb-2" id="announcementMusicVariant">
+                                <option value="auto">Automatycznie (pora dnia / święta)</option>
+                                <option value="morning">Poranek</option>
+                                <option value="daytime">Dzień</option>
+                                <option value="evening">Wieczór</option>
+                                <option value="holiday">Świąteczny</option>
+                                <option value="festive">Sylwester</option>
+                            </select>
+                            <div class="form-text mb-3">W wariancie automatycznym muzyka dobierana jest do pory dnia i okazji (święta, Nowy Rok, Wielkanoc, Halloween, Walentynki, 1 września, Mikołajki). Muzyka jest generowana w aplikacji — nie wymaga plików ani licencji; własne nagrania (CC) można dodać jako komunikaty.</div>
+                            <label class="form-label">Głośność</label>
+                            <input type="range" class="form-range mb-3" id="announcementVolume" min="0" max="1" step="0.05">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="announcementMessagesEnabled">
+                                <label class="form-check-label" for="announcementMessagesEnabled">Odtwarzaj komunikaty</label>
+                            </div>
+                            <label class="form-label">Częstotliwość komunikatów (minuty)</label>
+                            <input type="number" class="form-control mb-3" id="announcementInterval" min="1" max="240" value="30">
+                            <button class="btn btn-success w-100" onclick="saveAnnouncementConfig()">💾 ZAPISZ KONFIGURACJĘ NAGŁOŚNIEŃ</button>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card p-4">
+                            <h3>Komunikaty</h3>
+                            <p class="small text-muted">Np. „kierownik sklepu proszony na linię kas”, informacja o promocji, zbliżające się zamknięcie sklepu. Komunikat odtwarza się cyklicznie na wszystkich kasach.</p>
+                            <div class="input-group mb-2">
+                                <input type="text" class="form-control" id="newAnnouncementLabel" placeholder="Nazwa komunikatu">
+                                <button class="btn btn-primary" onclick="addAnnouncement()">Dodaj</button>
+                            </div>
+                            <input type="text" class="form-control mb-3" id="newAnnouncementText" placeholder="Treść komunikatu (opcjonalnie, do wgrania nagrania)">
+                            <div id="announcementsList" class="small"></div>
                         </div>
                     </div>
                 </div>
@@ -616,6 +667,7 @@ npm start</code></pre>
             loadPosStatuses();
             if (!window.posStatusInterval) window.posStatusInterval = setInterval(loadPosStatuses, 5000);
             loadTransactions();
+            loadAnnouncementConfig();
             document.getElementById('dailyReportDate').value = new Date().toISOString().slice(0, 10);
         }
 
@@ -1285,7 +1337,96 @@ npm start</code></pre>
                     document.getElementById('paymentTerminalScenarioField').style.display = event.target.checked ? '' : 'none';
                 });
 
-                async function loadNetworkAddresses() {
+                // --- Nagłośnienia (HUB-346) ---
+        async function loadAnnouncementConfig() {
+            const res = await fetch(`${API_URL}/announcements/config`);
+            if (!res.ok) return;
+            const config = (await res.json()).data || {};
+            document.getElementById('announcementEnabled').checked = config.enabled === true;
+            document.getElementById('announcementMusicEnabled').checked = config.music !== false;
+            document.getElementById('announcementMusicVariant').value = config.musicVariant || 'auto';
+            document.getElementById('announcementVolume').value = config.musicVolume ?? 0.5;
+            document.getElementById('announcementMessagesEnabled').checked = config.announcementsEnabled === true;
+            document.getElementById('announcementInterval').value = config.announcementIntervalMinutes ?? 30;
+            await loadAnnouncementsList();
+        }
+
+        async function saveAnnouncementConfig() {
+            const config = {
+                enabled: document.getElementById('announcementEnabled').checked,
+                music: document.getElementById('announcementMusicEnabled').checked,
+                musicVariant: document.getElementById('announcementMusicVariant').value,
+                musicVolume: Number(document.getElementById('announcementVolume').value),
+                announcementsEnabled: document.getElementById('announcementMessagesEnabled').checked,
+                announcementIntervalMinutes: Number(document.getElementById('announcementInterval').value),
+                announcementIds: announcementSelection
+            };
+            const res = await fetch(`${API_URL}/announcements/config`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(config) });
+            if (!res.ok) { const result = await res.json(); alert(result.message || 'Nie udało się zapisać konfiguracji.'); return; }
+            alert('Konfiguracja nagłośnień zapisana.');
+        }
+
+        let announcementSelection = [];
+
+        async function loadAnnouncementsList() {
+            const res = await fetch(`${API_URL}/announcements`);
+            if (!res.ok) return;
+            const items = (await res.json()).data || [];
+            document.getElementById('announcementsList').innerHTML = items.length ? items.map(item => `
+                <div class="border rounded p-2 mb-2 d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong>${escapeHtml(item.label)}</strong>
+                        ${item.text ? `<div class="text-muted">${escapeHtml(item.text)}</div>` : ''}
+                        ${item.audioUrl ? '<span class="badge bg-success">nagranie</span>' : '<span class="badge bg-secondary">bez nagrania</span>'}
+                    </div>
+                    <div class="d-flex gap-1">
+                        <input class="form-check-input" type="checkbox" title="Odtwarzaj" data-announce-id="${escapeHtml(item.id)}" ${announcementSelection.includes(item.id) ? 'checked' : ''}>
+                        <label class="btn btn-outline-secondary btn-sm mb-0">Wgraj</label>
+                        <input type="file" accept="audio/*" class="d-none" data-audio-for="${escapeHtml(item.id)}">
+                        <button class="btn btn-danger btn-sm" data-delete-announcement="${escapeHtml(item.id)}">Usuń</button>
+                    </div>
+                </div>`).join('') : '<div class="text-muted">Brak komunikatów.</div>';
+            document.getElementById('announcementsList').querySelectorAll('[data-announce-id]').forEach(box => {
+                box.addEventListener('change', () => {
+                    const id = box.dataset.announceId;
+                    if (box.checked) { if (!announcementSelection.includes(id)) announcementSelection.push(id); }
+                    else announcementSelection = announcementSelection.filter(item => item !== id);
+                });
+            });
+            document.getElementById('announcementsList').querySelectorAll('[data-audio-for]').forEach(input => {
+                input.addEventListener('change', async () => {
+                    if (!input.files.length) return;
+                    const id = input.dataset.audioFor;
+                    const fd = new FormData();
+                    fd.append('audio', input.files[0]);
+                    const uploadRes = await fetch(`${API_URL}/announcements/${encodeURIComponent(id)}/audio`, { method: 'POST', body: fd });
+                    if (!uploadRes.ok) { const result = await uploadRes.json(); alert(result.message || 'Nie udało się wgrać nagrania.'); return; }
+                    alert('Nagranie wgrane.');
+                    loadAnnouncementsList();
+                });
+            });
+            document.getElementById('announcementsList').querySelectorAll('[data-delete-announcement]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    if (!confirm('Usunąć komunikat?')) return;
+                    await fetch(`${API_URL}/announcements/${encodeURIComponent(button.dataset.deleteAnnouncement)}`, { method: 'DELETE' });
+                    announcementSelection = announcementSelection.filter(item => item !== button.dataset.deleteAnnouncement);
+                    loadAnnouncementsList();
+                });
+            });
+        }
+
+        async function addAnnouncement() {
+            const label = document.getElementById('newAnnouncementLabel').value.trim();
+            const text = document.getElementById('newAnnouncementText').value.trim();
+            if (!label) { alert('Podaj nazwę komunikatu.'); return; }
+            const res = await fetch(`${API_URL}/announcements`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ label, text }) });
+            if (!res.ok) { const result = await res.json(); alert(result.message || 'Nie udało się dodać komunikatu.'); return; }
+            document.getElementById('newAnnouncementLabel').value = '';
+            document.getElementById('newAnnouncementText').value = '';
+            loadAnnouncementsList();
+        }
+
+        async function loadNetworkAddresses() {
                     const container = document.getElementById('networkAddresses');
                     const notices = document.getElementById('networkNotices');
                     if (!container) return;

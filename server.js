@@ -213,6 +213,7 @@ app.get('/pos', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/scripts-js.js', (req, res) => res.sendFile(path.join(__dirname, 'scripts-js.js')));
 app.get('/payment-terminal.js', (req, res) => res.sendFile(path.join(__dirname, 'payment-terminal.js')));
 app.get('/on-screen-keyboard.js', (req, res) => res.sendFile(path.join(__dirname, 'on-screen-keyboard.js')));
+app.get('/announcements.js', (req, res) => res.sendFile(path.join(__dirname, 'announcements.js')));
 app.get('/src/app.css', (req, res) => res.sendFile(path.join(__dirname, 'src', 'app.css')));
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use('/src/audio', express.static(path.join(__dirname, 'src', 'audio')));
@@ -491,7 +492,7 @@ async function downloadStandaloneServerBundle(version, assetUrl, reportProgress)
         }
         reportProgress(88);
         const archive = new AdmZip(Buffer.concat(chunks));
-        const allowed = new Set(['package.json', 'package-lock.json', 'server.js', 'server-update-helper.js', 'index.html', 'scripts-js.js', 'payment-terminal.js', 'on-screen-keyboard.js', 'public', 'assets', 'src', 'node_modules']);
+        const allowed = new Set(['package.json', 'package-lock.json', 'server.js', 'server-update-helper.js', 'index.html', 'scripts-js.js', 'payment-terminal.js', 'on-screen-keyboard.js', 'announcements.js', 'public', 'assets', 'src', 'node_modules']);
         for (const entry of archive.getEntries()) {
             const normalized = String(entry.entryName || '').replace(/\\/g, '/');
             const parts = normalized.split('/');
@@ -668,11 +669,104 @@ const voiceUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize
     const extension = path.extname(file.originalname).toLowerCase();
     cb(null, ['.mp3', '.wav', '.ogg', '.m4a'].includes(extension));
 } });
+// --- NAGŁOŚNIENIE (HUB-346) ---
+const announcementUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 }, fileFilter: (req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    cb(null, ['.mp3', '.wav', '.ogg', '.m4a'].includes(extension));
+} });
 const voiceFilePath = async (id) => {
     const custom = await readVoiceConfig();
     const name = custom[id];
     return name && path.basename(name) === name ? path.join(VOICE_DIR, name) : null;
 };
+// --- NAGŁOŚNIENIE (HUB-346) ---
+// Muzyka jest generowana proceduralnie w POS; komunikaty to nagrania wgrywane przez admina.
+const ANNOUNCEMENT_VARIANTS = ['auto', 'morning', 'daytime', 'evening', 'holiday', 'festive'];
+const ANNOUNCEMENTS_DIR = path.join(MEDIA_DIR, 'announcements');
+const DEFAULT_ANNOUNCEMENT_CONFIG = {
+    enabled: false,
+    music: true,
+    musicVariant: 'auto',
+    musicVolume: 0.5,
+    announcementsEnabled: false,
+    announcementIntervalMinutes: 30,
+    announcementIds: []
+};
+function normalizeAnnouncementConfig(raw) {
+    const config = { ...DEFAULT_ANNOUNCEMENT_CONFIG, ...(raw && typeof raw === 'object' ? raw : {}) };
+    config.enabled = config.enabled === true;
+    config.music = config.music !== false;
+    config.musicVariant = ANNOUNCEMENT_VARIANTS.includes(config.musicVariant) ? config.musicVariant : 'auto';
+    config.musicVolume = Math.min(1, Math.max(0, Number(config.musicVolume ?? 0.5)));
+    config.announcementsEnabled = config.announcementsEnabled === true;
+    config.announcementIntervalMinutes = Math.min(240, Math.max(1, Number(config.announcementIntervalMinutes) || 30));
+    config.announcementIds = Array.isArray(config.announcementIds) ? config.announcementIds.map(String) : [];
+    return config;
+}
+app.get('/api/announcements/config', async (req, res) => {
+    const config = normalizeAnnouncementConfig(await readJson('announcements.json'));
+    res.json({ data: config });
+});
+app.post('/api/announcements/config', requireAdmin, async (req, res) => {
+    const config = normalizeAnnouncementConfig(req.body || {});
+    if (!await writeJson('announcements.json', config)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać konfiguracji.' });
+    res.json({ success: true, data: config });
+});
+app.get('/api/announcements', async (req, res) => {
+    const list = await readJson('announcementList.json');
+    const items = Array.isArray(list) ? list : [];
+    res.json({ data: items.map(item => ({
+        id: String(item.id || ''),
+        label: String(item.label || ''),
+        text: String(item.text || ''),
+        audioUrl: item.audioUrl || null
+    })).filter(item => item.id) });
+});
+app.post('/api/announcements', requireAdmin, async (req, res) => {
+    const list = await readJson('announcementList.json');
+    const items = Array.isArray(list) ? list : [];
+    const label = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 80) : '';
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 240) : '';
+    if (!label) return res.status(400).json({ success: false, message: 'Podaj nazwę komunikatu.' });
+    const id = `ann-${Date.now()}`;
+    items.push({ id, label, text, audioUrl: null });
+    if (!await writeJson('announcementList.json', items)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać komunikatu.' });
+    res.json({ success: true, data: { id, label, text, audioUrl: null } });
+});
+app.post('/api/announcements/:id/audio', requireAdmin, announcementUpload.single('audio'), async (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, message: 'Wybierz plik MP3, WAV, OGG lub M4A (maksymalnie 10 MB).' });
+    const id = String(req.params.id || '');
+    const list = await readJson('announcementList.json');
+    const items = Array.isArray(list) ? list : [];
+    const item = items.find(entry => String(entry.id) === id);
+    if (!item) return res.status(404).json({ success: false, message: 'Nie znaleziono komunikatu.' });
+    await fs.mkdir(ANNOUNCEMENTS_DIR, { recursive: true });
+    const ext = path.extname(req.file.originalname).toLowerCase() || '.mp3';
+    const filename = `${id}${ext}`;
+    await fs.writeFile(path.join(ANNOUNCEMENTS_DIR, filename), req.file.buffer);
+    item.audioUrl = `/api/announcements/${id}/audio`;
+    await writeJson('announcementList.json', items);
+    res.json({ success: true, data: { id, label: item.label, text: item.text, audioUrl: item.audioUrl } });
+});
+app.get('/api/announcements/:id/audio', async (req, res) => {
+    const id = String(req.params.id || '');
+    const files = await fs.readdir(ANNOUNCEMENTS_DIR).catch(() => []);
+    const file = files.find(name => name.startsWith(`${id}.`));
+    if (!file) return res.sendStatus(404);
+    res.sendFile(path.join(ANNOUNCEMENTS_DIR, file));
+});
+app.delete('/api/announcements/:id', requireAdmin, async (req, res) => {
+    const id = String(req.params.id || '');
+    const list = await readJson('announcementList.json');
+    const items = Array.isArray(list) ? list : [];
+    const files = await fs.readdir(ANNOUNCEMENTS_DIR).catch(() => []);
+    for (const file of files.filter(name => name.startsWith(`${id}.`))) {
+        await fs.rm(path.join(ANNOUNCEMENTS_DIR, file), { force: true });
+    }
+    await writeJson('announcementList.json', items.filter(item => String(item.id) !== id));
+    res.json({ success: true });
+});
+
 app.get('/api/voice-messages', async (req, res) => {
     const custom = await readVoiceConfig();
     const configuredTriggers = { ...DEFAULT_VOICE_TRIGGER_BY_ID, ...(custom.__triggers || {}) };

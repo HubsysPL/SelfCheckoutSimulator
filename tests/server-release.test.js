@@ -176,6 +176,36 @@ test('release smoke: core server features and authorization', async () => {
     await json('/api/loyalty-cards/TEST-CARD-CRUD', { method: 'DELETE', cookie: admin.cookie });
     for (const feature of ['editProduct', 'editPromo', 'editLoyaltyCard']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
 
+    // HUB-346: moduł nagłośnień — konfiguracja, warianty muzyki, komunikaty.
+    assert.equal((await request('/announcements.js')).status, 200, 'announcements module is served');
+    const announcementsModule = await (await request('/announcements.js')).text();
+    for (const feature of ['announcements', 'MUSIC_VARIANTS', 'resolveVariant', 'playNextAnnouncement']) assert.ok(announcementsModule.includes(feature), `announcements module includes ${feature}`);
+    for (const variant of ['morning', 'daytime', 'evening', 'holiday', 'festive']) assert.ok(announcementsModule.includes(variant), `music variant ${variant} is defined`);
+    const configRes = await json('/api/announcements/config', { cookie: admin.cookie });
+    assert.equal(configRes.response.status, 200, 'announcement config can be read');
+    assert.equal(configRes.data.data.enabled, false, 'announcements are disabled by default');
+    const savedConfig = await json('/api/announcements/config', {
+        method: 'POST', cookie: admin.cookie,
+        body: { enabled: true, music: true, musicVariant: 'holiday', musicVolume: 0.4, announcementsEnabled: true, announcementIntervalMinutes: 15 }
+    });
+    assert.equal(savedConfig.response.status, 200, 'announcement config can be saved');
+    assert.equal(savedConfig.data.data.musicVariant, 'holiday', 'saved config keeps the music variant');
+    assert.equal(savedConfig.data.data.announcementIntervalMinutes, 15, 'saved config keeps the interval');
+    const invalidConfig = await json('/api/announcements/config', {
+        method: 'POST', cookie: admin.cookie, body: { musicVariant: 'nieistniejacy', announcementIntervalMinutes: 9999 }
+    });
+    assert.equal(invalidConfig.data.data.musicVariant, 'auto', 'unknown music variant falls back to auto');
+    assert.ok(invalidConfig.data.data.announcementIntervalMinutes <= 240, 'interval is clamped');
+    const announcementSave = await json('/api/announcements', {
+        method: 'POST', cookie: admin.cookie, body: { label: 'Kierownik na linię kas', text: 'Proszę zgłosić się do kierownika' }
+    });
+    assert.equal(announcementSave.response.status, 200, 'announcement can be created');
+    const announcementId = announcementSave.data.data.id;
+    const announcementList = await json('/api/announcements', { cookie: admin.cookie });
+    assert.ok(announcementList.data.data.some(item => item.id === announcementId), 'announcement appears in the list');
+    await json(`/api/announcements/${encodeURIComponent(announcementId)}`, { method: 'DELETE', cookie: admin.cookie });
+    for (const feature of ['announcementEnabled', 'announcementMusicVariant', 'announcementInterval', 'announcementsList']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+
     // przywrócenie danych testowych, aby nie wpływały na dalszą część testu
     await json(`/api/products/${encodeURIComponent(sampleProduct.barcode)}`, {
         method: 'PUT', cookie: admin.cookie,
