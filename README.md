@@ -91,6 +91,32 @@ Admin PIN login is enforced by the API with role checks and a per-IP attempt lim
 
 The network mode is still a portfolio prototype: it currently uses a single Node.js server and JSON files, not a production database or offline POS synchronization. Keep it on a controlled VPN while it is being developed.
 
+## Moduły demonstracyjne
+
+Symulator jest sam w sobie środowiskiem testowym. Opcjonalne moduły włączone są
+w panelu administratora (**Ustawienia** / **Nagłośnienia**) i nie wymagają niczego
+poza aplikacją:
+
+- **Emulator terminala płatniczego** (`payment-terminal.js`) — dodatkowy ekran
+  „Terminal płatniczy (symulator)” w kasie, z scenariuszami: akceptacja, odrzucenie,
+  błąd techniczny, brak odpowiedzi i anulowanie. Odrzucenie, anulowanie i błąd **nie
+  tworzą** transakcji. Moduł jest w pełni lokalny — nie komunikuje się z żadnym
+  operatorem ani urządzeniem i nie używa nazw ani logotypów firm. Plan wdrożenia:
+  [docs/PAYMENT_TERMINAL_EMULATOR.md](docs/PAYMENT_TERMINAL_EMULATOR.md).
+- **Nagłośnienia** (`announcements.js`) — muzyka w tle generowana proceduralnie
+  (wariant do pory dnia i okazji: święta, Nowy Rok, Wielkanoc, Halloween,
+  Walentynki, 1 września, Mikołajki) oraz cykliczne komunikaty, np. „kierownik sklepu
+  proszony na linię kas”. Muzyka jest generowana w aplikacji, więc nie wymaga plików
+  ani licencji; własne nagrania (np. CC) administrator wgrywa jako komunikaty.
+- **Klawiatura ekranowa** (`on-screen-keyboard.js`) — wspólny numpad modalny dla pól
+  dotykowych: NIP nabywcy, PIN pracownika przy weryfikacji wieku i PIN systemowy.
+- **Centralne repozytorium transakcji** — serwer przechowuje wszystkie paragony ze
+  wszystkich kas (z kodem paragonu), a panel administratora pokazuje listę z filtrami
+  (kasa, zakres dat, kod paragonu), sumą, eksportem CSV i szczegółami transakcji.
+  To źródło danych dla przyszłych e-paragonów.
+- **Dźwięki interfejsu** — krótkie sygnały (klikanie klawisza, wybór opcji)
+  generowane w Web Audio, z przełącznikiem w Ustawieniach.
+
 ## Build locally
 
 ```sh
