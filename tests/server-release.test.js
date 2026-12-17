@@ -105,6 +105,26 @@ test('release smoke: core server features and authorization', async () => {
     for (const feature of ['playUiSound', 'UI_SOUNDS', 'uiSoundsAllowed']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
     for (const kind of ['tap', 'select', 'add', 'remove', 'error', 'success']) assert.ok(posScript.includes(`${kind}:`), `ui sound ${kind} is defined`);
     assert.ok(adminMarkupNetwork.includes('settingUiSounds'), 'admin panel includes the ui sounds switch');
+
+    // HUB-338: centralne repozytorium transakcji — API listy, filtry i szczegóły.
+    const repoList = await json('/api/transactions', { cookie: admin.cookie });
+    assert.equal(repoList.response.status, 200, 'manager can list transactions');
+    assert.ok(Array.isArray(repoList.data.data), 'transaction repository returns a list');
+    assert.ok(Array.isArray(repoList.data.posIds), 'transaction repository lists known POS ids');
+    const repoTransaction = await json('/api/transaction', {
+        method: 'POST', cookie: admin.cookie, headers: { 'X-POS-ID': 'POS-01' },
+        body: { items: [{ barcode: '5901234123457', quantity: 1 }], method: 'GOTÓWKA', posId: 'POS-01' }
+    });
+    assert.equal(repoTransaction.response.status, 200, 'transaction can be created for the repository');
+    const createdId = repoTransaction.data.transactionId;
+    const createdCode = repoTransaction.data.receiptCode;
+    assert.match(createdCode, /^[0-9A-F]{12}$/, 'transaction exposes a receipt code');
+    const repoByCode = await json(`/api/transactions?code=${createdCode}`, { cookie: admin.cookie });
+    assert.equal(repoByCode.data.total, 1, 'transaction is found by its receipt code');
+    const repoDetail = await json(`/api/transactions/${createdId}`, { cookie: admin.cookie });
+    assert.equal(repoDetail.response.status, 200, 'transaction detail is available');
+    assert.equal(repoDetail.data.data.receiptCode, createdCode, 'stored transaction keeps its receipt code');
+    for (const feature of ['transactionsTableBody', 'transactionsPosFilter', 'transactionsCodeFilter', 'transactionDetailModal']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
     assert.equal((await json('/api/auth/me', { cookie: admin.cookie })).data.authenticated, true);
 
     const changed = await json('/api/auth/change-pin', {

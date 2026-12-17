@@ -54,6 +54,7 @@
             <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#voiceMessages">Komunikaty głosowe</button></li>
             <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees">Pracownicy</button></li>
             <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
+            <li class="nav-item" data-role-manager><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transactions">Transakcje</button></li>
             <li class="nav-item"><button class="nav-link text-primary fw-bold" data-bs-toggle="tab" data-bs-target="#system">⚙️ System</button></li>
         </ul>
 
@@ -244,6 +245,59 @@ npm start</code></pre>
                             <p class="small text-muted">Te operacje są nieodwracalne!</p>
                             <button class="btn btn-outline-danger btn-sm w-100" onclick="resetSystem()">⚠️ Reset do ustawień fabrycznych</button>
                         </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Szczegóły transakcji (centralne repozytorium, HUB-338) -->
+            <div class="modal fade" id="transactionDetailModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">Szczegóły transakcji</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body" id="transactionDetailBody"></div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Zamknij</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Transakcje — centralne repozytorium kas (HUB-338) -->
+            <div class="tab-pane fade" id="transactions" data-role-manager>
+                <div class="card p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h3>Centralne repozytorium transakcji</h3>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="loadTransactions()">Odśwież</button>
+                    </div>
+                    <p class="small text-muted">Wszystkie paragony ze wszystkich kas skasowane do tego serwera. Służy jako źródło danych dla e-paragonów i raportów.</p>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-3">
+                            <select class="form-select form-select-sm" id="transactionsPosFilter"><option value="">Wszystkie kasy</option></select>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="date" class="form-control form-control-sm" id="transactionsFromFilter">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="date" class="form-control form-control-sm" id="transactionsToFilter">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" class="form-control form-control-sm" id="transactionsCodeFilter" placeholder="Kod lub numer transakcji">
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mb-3">
+                        <button class="btn btn-primary btn-sm" onclick="loadTransactions()">Pokaż</button>
+                        <button class="btn btn-outline-secondary btn-sm" onclick="resetTransactionFilters()">Wyczyść filtry</button>
+                        <a id="transactionsCsv" class="btn btn-outline-secondary btn-sm" href="#" style="display:none">Pobierz CSV</a>
+                    </div>
+                    <div id="transactionsSummary" class="small text-muted mb-2"></div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle">
+                            <thead><tr><th>Data</th><th>Kasa</th><th>Pozycje</th><th>Metoda</th><th>NIP</th><th>Kod paragonu</th><th class="text-end">Suma</th><th></th></tr></thead>
+                            <tbody id="transactionsTableBody"><tr><td colspan="8" class="text-muted">Brak danych</td></tr></tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -514,6 +568,7 @@ npm start</code></pre>
             loadServerUpdateStatus();
             loadPosStatuses();
             if (!window.posStatusInterval) window.posStatusInterval = setInterval(loadPosStatuses, 5000);
+            loadTransactions();
             document.getElementById('dailyReportDate').value = new Date().toISOString().slice(0, 10);
         }
 
@@ -550,8 +605,116 @@ npm start</code></pre>
                 <tr><td>${escapeHtml(pos.posId)}</td><td>${escapeHtml(pos.version)}</td><td><span class="badge ${pos.online ? 'bg-success' : 'bg-secondary'}">${pos.online ? 'Online' : 'Offline'}</span><div>${escapeHtml(pos.stage || pos.state)}</div></td><td><div class="progress" role="progressbar" aria-label="Postęp aktualizacji ${escapeHtml(pos.posId)}"><div class="progress-bar ${pos.state === 'failed' ? 'bg-danger' : ''}" style="width:${Math.max(0,Math.min(100,pos.progress||0))}%">${Math.max(0,Math.min(100,pos.progress||0))}%</div></div></td><td>${new Date(pos.lastSeen).toLocaleTimeString()}</td></tr>`).join('') : '<tr><td colspan="5" class="text-muted">Kasy nie zgłosiły jeszcze statusu.</td></tr>';
         }
 
+        // --- Centralne repozytorium transakcji (HUB-338) ---
+        function transactionFilters() {
+            const params = new URLSearchParams();
+            const posId = document.getElementById('transactionsPosFilter').value;
+            const from = document.getElementById('transactionsFromFilter').value;
+            const to = document.getElementById('transactionsToFilter').value;
+            const code = document.getElementById('transactionsCodeFilter').value.trim();
+            if (posId) params.set('posId', posId);
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            if (code) params.set('code', code);
+            return params;
+        }
+
+        function resetTransactionFilters() {
+            document.getElementById('transactionsPosFilter').value = '';
+            document.getElementById('transactionsFromFilter').value = '';
+            document.getElementById('transactionsToFilter').value = '';
+            document.getElementById('transactionsCodeFilter').value = '';
+            loadTransactions();
+        }
+
+        function transactionCsvRow(row) {
+            return [row.date, row.posId, row.itemCount, row.method, row.buyerNip || '', row.receiptCode || '', row.total];
+        }
+
+        function downloadTransactionsCsv(rows) {
+            const header = ['Data', 'Kasa', 'Liczba pozycji', 'Metoda', 'NIP', 'Kod paragonu', 'Suma'];
+            const csv = [header, ...rows.map(transactionCsvRow)]
+                .map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';'))
+                .join('\r\n');
+            const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `transakcje-${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
+            URL.revokeObjectURL(link.href);
+        }
+
+        async function loadTransactions() {
+            const body = document.getElementById('transactionsTableBody');
+            const params = transactionFilters();
+            try {
+                const response = await fetch(`${API_URL}/transactions?${params.toString()}`);
+                if (!response.ok) return;
+                const payload = await response.json();
+                const rows = payload.data || [];
+                const posFilter = document.getElementById('transactionsPosFilter');
+                const currentValue = posFilter.value;
+                posFilter.innerHTML = '<option value="">Wszystkie kasy</option>' + (payload.posIds || [])
+                    .map(posId => `<option value="${escapeHtml(posId)}">${escapeHtml(posId)}</option>`).join('');
+                posFilter.value = currentValue;
+                body.innerHTML = rows.length ? rows.map(row => `
+                    <tr>
+                        <td>${escapeHtml(new Date(row.date).toLocaleString())}</td>
+                        <td>${escapeHtml(row.posId)}</td>
+                        <td>${row.itemCount}</td>
+                        <td>${escapeHtml(row.method)}</td>
+                        <td>${escapeHtml(row.buyerNip || '')}</td>
+                        <td><code>${escapeHtml(row.receiptCode || '—')}</code></td>
+                        <td class="text-end fw-semibold">${Number(row.total).toFixed(2)} zł</td>
+                        <td class="text-end"><button class="btn btn-sm btn-outline-primary" onclick="showTransactionDetail('${escapeHtml(row.id)}')">Szczegóły</button></td>
+                    </tr>`).join('') : '<tr><td colspan="8" class="text-muted">Brak transakcji dla podanych filtrów.</td></tr>';
+                const sum = rows.reduce((acc, row) => acc + Number(row.total || 0), 0);
+                document.getElementById('transactionsSummary').textContent =
+                    `Pokazano ${rows.length} z ${payload.total ?? rows.length} transakcji · suma ${sum.toFixed(2)} zł`;
+                const csvLink = document.getElementById('transactionsCsv');
+                csvLink.style.display = rows.length ? 'inline-block' : 'none';
+                csvLink.onclick = event => { event.preventDefault(); downloadTransactionsCsv(rows); };
+            } catch (error) {
+                body.innerHTML = '<tr><td colspan="8" class="text-danger">Nie udało się pobrać transakcji.</td></tr>';
+            }
+        }
+
+        async function showTransactionDetail(id) {
+            try {
+                const response = await fetch(`${API_URL}/transactions/${encodeURIComponent(id)}`);
+                if (!response.ok) return;
+                const payload = await response.json();
+                const transaction = payload.data || {};
+                const items = Array.isArray(transaction.items) ? transaction.items : [];
+                const vat = Array.isArray(transaction.vatSummary) ? transaction.vatSummary : [];
+                document.getElementById('transactionDetailBody').innerHTML = `
+                    <div class="row g-2 small mb-3">
+                        <div class="col-md-6">Data: <strong>${escapeHtml(new Date(transaction.date).toLocaleString())}</strong></div>
+                        <div class="col-md-6">Kasa: <strong>${escapeHtml(transaction.posId || '—')}</strong></div>
+                        <div class="col-md-6">Metoda: <strong>${escapeHtml(transaction.method || '—')}</strong></div>
+                        <div class="col-md-6">NIP nabywcy: <strong>${escapeHtml(transaction.buyerNip || '—')}</strong></div>
+                        <div class="col-md-6">Kod paragonu: <strong><code>${escapeHtml(transaction.receiptCode || '—')}</code></strong></div>
+                        <div class="col-md-6">ID transakcji: <code>${escapeHtml(transaction.id || '—')}</code></div>
+                    </div>
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>Produkt</th><th>Ilość</th><th>Cena</th><th class="text-end">Wartość</th></tr></thead>
+                        <tbody>${items.map(item => `
+                            <tr>
+                                <td>${escapeHtml(item.name || item.barcode || '—')}</td>
+                                <td>${escapeHtml(item.quantity ?? '')} ${escapeHtml(item.unit || '')}</td>
+                                <td>${Number(item.unitPrice || 0).toFixed(2)} zł</td>
+                                <td class="text-end">${Number(item.lineTotal || 0).toFixed(2)} zł</td>
+                            </tr>`).join('')}</tbody>
+                    </table>
+                    ${vat.length ? `<div class="small text-muted mb-2">${vat.map(row => `VAT ${Number(row.rate)}%: netto ${Number(row.net).toFixed(2)} zł, PTU ${Number(row.tax).toFixed(2)} zł`).join(' · ')}</div>` : ''}
+                    <div class="text-end fs-5 fw-bold">Suma: ${Number(transaction.total || 0).toFixed(2)} zł</div>`;
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('transactionDetailModal')).show();
+            } catch (error) {
+                alert('Nie udało się pobrać szczegółów transakcji.');
+            }
+        }
+
         async function startPosUpdate() {
-            if (!confirm('Rozpocząć aktualizację kas online? Kasa dokończy aktywną sprzedaż przed przejściem w tryb serwisowy.')) return;
             const response = await fetch(`${API_URL}/pos/update/start`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
             const result = await response.json();
             if (!response.ok) return alert(result.message || 'Nie udało się rozpocząć aktualizacji.');

@@ -1040,11 +1040,16 @@ app.post('/api/transaction', async (req, res) => {
         }
         quote.items[index].ageApprovalId = minimumAge ? line.ageApprovalId : null;
     }
+    const transactionId = crypto.randomUUID();
+    const transactionDate = new Date().toISOString();
     const transaction = {
-        id: crypto.randomUUID(), storeId: STORE_ID, posId,
-        date: new Date().toISOString(), method: payload.method,
+        id: transactionId, storeId: STORE_ID, posId,
+        date: transactionDate, method: payload.method,
         buyerNip: buyerNip || null, total: quote.total, savings: quote.savings, loyaltyCardCode: quote.loyaltyCardCode,
-        items: quote.items, vatSummary: quote.vatSummary, ageApprovalIds: usedApprovals.map(approval => approval.id)
+        items: quote.items, vatSummary: quote.vatSummary, ageApprovalIds: usedApprovals.map(approval => approval.id),
+        // Kod paragonu zapisujemy w transakcji — centralne repozytorium musi umożliwić
+        // odszukanie paragonu (np. dla e-paragonów) po samym kodzie (HUB-338).
+        receiptCode: crypto.createHash('sha256').update(`${transactionId}|${quote.total}|${transactionDate}`).digest('hex').slice(0, 12).toUpperCase()
     };
     const saved = await mutateJson('transactions.json', current => [...(Array.isArray(current) ? current : []), transaction]);
     if (!saved) {
@@ -1063,8 +1068,7 @@ app.post('/api/transaction', async (req, res) => {
             return (Array.isArray(current) ? current : []).map(item => byId.has(item.id) ? { ...item, used: true, transactionId: transaction.id } : item);
         });
     }
-    const receiptCode = crypto.createHash('sha256').update(`${transaction.id}|${transaction.total}|${transaction.date}`).digest('hex').slice(0, 12).toUpperCase();
-    res.json({ success: true, transactionId: transaction.id, receiptCode, total: transaction.total, savings: transaction.savings, loyaltyCardCode: transaction.loyaltyCardCode, date: transaction.date, items: transaction.items, vatSummary: transaction.vatSummary });
+    res.json({ success: true, transactionId: transaction.id, receiptCode: transaction.receiptCode, total: transaction.total, savings: transaction.savings, loyaltyCardCode: transaction.loyaltyCardCode, date: transaction.date, items: transaction.items, vatSummary: transaction.vatSummary });
 });
 
 app.get('/api/reports/daily', requireManager, async (req, res) => {
@@ -1080,6 +1084,58 @@ app.get('/api/reports/daily', requireManager, async (req, res) => {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="raport-${date}.csv"`);
     res.send(`\uFEFF${csv}`);
+});
+
+// --- Centralne repozytorium transakcji (HUB-338) ---
+// Serwer jest jedynym magazynem paragonów ze wszystkich kas — lista z filtrami,
+// szczegóły po ID oraz wyszukiwanie po kodzie paragonu.
+function transactionSummary(transaction) {
+    return {
+        id: transaction.id,
+        receiptCode: transaction.receiptCode || null,
+        storeId: transaction.storeId,
+        posId: transaction.posId,
+        date: transaction.date,
+        method: transaction.method,
+        total: transaction.total,
+        savings: transaction.savings || 0,
+        buyerNip: transaction.buyerNip || null,
+        loyaltyCardCode: transaction.loyaltyCardCode || null,
+        itemCount: Array.isArray(transaction.items) ? transaction.items.length : 0
+    };
+}
+
+app.get('/api/transactions', requireManager, async (req, res) => {
+    const all = await readJson('transactions.json');
+    const transactions = Array.isArray(all) ? all : [];
+    const { posId, from, to, code, limit } = req.query || {};
+    let filtered = transactions;
+    if (posId) filtered = filtered.filter(transaction => transaction.posId === posId);
+    if (from) filtered = filtered.filter(transaction => new Date(transaction.date) >= new Date(from));
+    if (to) filtered = filtered.filter(transaction => new Date(transaction.date) <= new Date(`${to}T23:59:59.999Z`));
+    if (code) {
+        const needle = String(code).trim().toUpperCase();
+        filtered = filtered.filter(transaction => (transaction.receiptCode || '').toUpperCase() === needle
+            || String(transaction.id).toUpperCase() === needle
+            || String(transaction.id).toUpperCase().startsWith(needle));
+    }
+    filtered = [...filtered].sort((a, b) => new Date(b.date) - new Date(a.date));
+    const total = filtered.length;
+    const max = Math.min(Math.max(Number(limit) || 100, 1), 500);
+    const rows = filtered.slice(0, max).map(transactionSummary);
+    const posIds = [...new Set(transactions.map(transaction => transaction.posId).filter(Boolean))].sort();
+    res.json({ data: rows, total, posIds, storeId: STORE_ID });
+});
+
+app.get('/api/transactions/:id', requireManager, async (req, res) => {
+    const all = await readJson('transactions.json');
+    const transactions = Array.isArray(all) ? all : [];
+    const needle = String(req.params.id || '').trim().toUpperCase();
+    const transaction = transactions.find(item => String(item.id).toUpperCase() === needle
+        || (item.receiptCode || '').toUpperCase() === needle
+        || String(item.id).toUpperCase().startsWith(needle));
+    if (!transaction) return res.status(404).json({ success: false, message: 'Nie znaleziono transakcji.' });
+    res.json({ data: transaction });
 });
 
 app.get('/api/pos/status', requireManager, (req, res) => {
