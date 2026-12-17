@@ -1,6 +1,9 @@
 node_modules/
 dist/
+__pycache__/
 data/
+.server-update-stage-*/
+.server-update-backup-*/
 /vendor/
 composer.json
 composer.lock

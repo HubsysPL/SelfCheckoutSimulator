@@ -1,0 +1,13 @@
+[Unit]
+Description=Update Self Checkout Simulator Store Server package
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /usr/lib/self-checkout-server/bin/update-package.py
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true

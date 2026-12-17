@@ -4,6 +4,30 @@
 
 Podczas pracy nad aplikacją serwer i POS działają na tym samym komputerze przez `npm start`. Nie konfigurujemy wtedy VPN ani dostępu z innych urządzeń. Domyślne `APP_HOST=127.0.0.1` ogranicza serwer do lokalnej maszyny.
 
+## Dostęp do panelu w zaufanym LAN
+
+Jeśli administrator ma otwierać panel z innego PC w tej samej sieci, ustaw w `/etc/self-checkout-server/server.env`:
+
+```sh
+APP_HOST=0.0.0.0
+APP_PORT=3000
+```
+
+Przed pierwszym uruchomieniem w trybie sieciowym ustaw też prywatny `INITIAL_ADMIN_PIN` (6–8 cyfr) — bez niego serwer nie zastąpi demonstracyjnego PIN-u i nie wystartuje na adresie sieciowym. Jeśli dane sklepu już istnieją, zmień PIN w panelu (**System → Bezpieczeństwo konta**).
+
+Sam `APP_HOST=0.0.0.0` nie wystarcza: port musi zostać dopuszczony na zaporze hosta i ograniczony do zakresu LAN, np.:
+
+```sh
+sudo ufw allow from 192.168.100.0/24 to any port 3000 proto tcp
+# lub
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.100.0/24" port port="3000" protocol="tcp" accept'
+sudo firewall-cmd --reload
+
+sudo systemctl restart self-checkout-server
+```
+
+Sprawdzenie z innego PC: `curl http://<adres-serwera>:3000/api/system/status`, panel: `http://<adres-serwera>:3000/admin`. To wariant demonstracyjny dla zaufanej sieci — nie wystawiaj portu na internet i nie traktuj go jako zastępstwa VPN w wdrożeniu produkcyjnym.
+
 ## Docelowe wdrożenie jednego sklepu
 
 Serwer sklepu działa na osobnym komputerze lub VM. Kasy i administrator łączą się z nim przez WireGuard; nie ma osobnego dostępu POS przez LAN. WireGuard może działać na tej samej VM co serwer aplikacji albo na routerze/bramie sklepu.

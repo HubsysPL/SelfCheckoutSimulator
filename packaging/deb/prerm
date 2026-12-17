@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+case "$1" in
+  remove|deconfigure)
+    deb-systemd-invoke stop self-checkout-server.service >/dev/null || true
+    deb-systemd-invoke stop self-checkout-server-update.path >/dev/null || true
+    ;;
+esac
+exit 0

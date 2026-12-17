@@ -1,0 +1,26 @@
+[Unit]
+Description=Self Checkout Simulator Store Server
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=selfcheckout
+Group=selfcheckout
+WorkingDirectory=/usr/lib/self-checkout-server/app
+EnvironmentFile=/etc/self-checkout-server/server.env
+ExecStart=/usr/lib/self-checkout-server/runtime/bin/node /usr/lib/self-checkout-server/app/server.js
+Restart=on-failure
+RestartSec=3
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/self-checkout-server
+CapabilityBoundingSet=
+LockPersonality=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

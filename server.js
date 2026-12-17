@@ -4,6 +4,7 @@ const path = require('path');
 const multer = require('multer');
 const AdmZip = require('adm-zip');
 const crypto = require('crypto');
+const { spawn } = require('node:child_process');
 
 const app = express();
 const PORT = Number(process.env.APP_PORT || 3000);
@@ -11,6 +12,9 @@ const HOST = process.env.APP_HOST || '127.0.0.1';
 const VERSION = require('./package.json').version;
 const DATA_DIR = process.env.APP_DATA_DIR || path.join(__dirname, 'data');
 const STORE_ID = process.env.STORE_ID || 'STORE-01';
+const PACKAGE_MANAGED_SERVER = process.env.SELF_CHECKOUT_SERVER_MANAGED === 'deb';
+const SERVER_UPDATE_STATUS_PATH = process.env.SERVER_UPDATE_STATUS_PATH || '';
+const SERVER_UPDATE_REQUEST_PATH = process.env.SERVER_UPDATE_REQUEST_PATH || '';
 const REPORT_TIMEZONE = process.env.REPORT_TIMEZONE || 'Europe/Warsaw';
 const REPORT_GENERATE_AT = process.env.REPORT_GENERATE_AT || '23:59';
 const MEDIA_DIR = path.join(DATA_DIR, 'media');
@@ -62,6 +66,8 @@ let updateCommand = null;
 let serverUpdateAdapter = null;
 let serverUpdateStatus = { state: 'idle', stage: 'Brak aktywnej aktualizacji serwera', progress: 0 };
 let serverUpdateDrainTimer = null;
+let httpServer = null;
+const standaloneServerUpdatesEnabled = require.main === module;
 
 function parseCookies(header = '') {
     return Object.fromEntries(header.split(';').map(part => {
@@ -370,19 +376,167 @@ app.get('/api/system/update-check', async (req, res) => {
         const release = await response.json();
         const latestVersion = String(release.tag_name || '').replace(/^v/, '');
         if (!/^\d+\.\d+\.\d+/.test(latestVersion)) return res.status(502).json({ success: false, message: 'Nie udało się odczytać numeru najnowszej wersji.' });
-        res.json({ success: true, currentVersion: VERSION, latestVersion, updateAvailable: isNewerVersion(latestVersion, VERSION), releaseUrl: release.html_url });
+        const updateAvailable = isNewerVersion(latestVersion, VERSION);
+        if (PACKAGE_MANAGED_SERVER && updateAvailable) {
+            const assetName = `self-checkout-server_${latestVersion}_amd64.deb`;
+            const asset = release.assets?.find(item => item.name === assetName);
+            if (!asset?.browser_download_url || !/^sha256:[0-9a-f]{64}$/.test(asset.digest || '')) {
+                return res.status(502).json({ success: false, message: `Wydanie ${latestVersion} nie zawiera zweryfikowanego pakietu .deb.` });
+            }
+        }
+        res.json({ success: true, currentVersion: VERSION, latestVersion, updateAvailable, releaseUrl: release.html_url });
     } catch (error) {
         res.status(502).json({ success: false, message: 'Brak połączenia z GitHubem. Spróbuj ponownie później.' });
     }
 });
 
-app.get('/api/system/server-update/status', requireAdmin, (req, res) => {
-    res.json({ currentVersion: VERSION, ...serverUpdateStatus });
+async function fetchLatestRelease() {
+    const response = await fetch('https://api.github.com/repos/HubsysPL/SelfCheckoutSimulator/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'SelfCheckoutSimulator' },
+        signal: AbortSignal.timeout(15_000)
+    });
+    if (!response.ok) throw new Error('GitHub nie udostępnił informacji o wydaniu.');
+    const release = await response.json();
+    const version = String(release.tag_name || '').replace(/^v/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Nie udało się odczytać numeru najnowszej wersji.');
+    return { release, version };
+}
+
+async function triggerDebPackageUpdate() {
+    if (!SERVER_UPDATE_REQUEST_PATH) throw new Error('Nie skonfigurowano kanału aktualizacji pakietu serwera.');
+    await fs.writeFile(SERVER_UPDATE_REQUEST_PATH, '', { flag: 'wx', mode: 0o600 });
+}
+
+async function getServerUpdateStatus() {
+    if (PACKAGE_MANAGED_SERVER && SERVER_UPDATE_STATUS_PATH) {
+        try {
+            const status = JSON.parse(await fs.readFile(SERVER_UPDATE_STATUS_PATH, 'utf8'));
+            const localUpdateIsActive = ['draining', 'checking', 'downloading', 'installing'].includes(serverUpdateStatus.state);
+            const localStartedAt = Date.parse(serverUpdateStatus.startedAt || '');
+            if (localUpdateIsActive && Number.isFinite(localStartedAt)) {
+                const persistedStat = await fs.stat(SERVER_UPDATE_STATUS_PATH);
+                if (persistedStat.mtimeMs < localStartedAt) return serverUpdateStatus;
+            }
+            if (status.state === 'completed') return { ...status, state: 'idle' };
+            return status;
+        } catch {}
+    }
+    return serverUpdateStatus;
+}
+
+async function downloadStandaloneServerBundle(version, assetUrl, reportProgress) {
+    const stage = path.join(__dirname, `.server-update-stage-${crypto.randomUUID()}`);
+    await fs.mkdir(stage, { recursive: false });
+    try {
+        const response = await fetch(assetUrl, {
+            headers: { Accept: 'application/octet-stream', 'User-Agent': 'SelfCheckoutSimulator' },
+            signal: AbortSignal.timeout(180_000)
+        });
+        if (!response.ok || !response.body) throw new Error('Nie udało się pobrać paczki serwera.');
+        const total = Number(response.headers.get('content-length')) || 0;
+        const reader = response.body.getReader();
+        const chunks = [];
+        let received = 0;
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(Buffer.from(value));
+            received += value.byteLength;
+            reportProgress(total ? Math.min(85, Math.round(received / total * 85)) : 35);
+        }
+        reportProgress(88);
+        const archive = new AdmZip(Buffer.concat(chunks));
+        const allowed = new Set(['package.json', 'package-lock.json', 'server.js', 'server-update-helper.js', 'index.html', 'scripts-js.js', 'public', 'assets', 'src', 'node_modules']);
+        for (const entry of archive.getEntries()) {
+            const normalized = String(entry.entryName || '').replace(/\\/g, '/');
+            const parts = normalized.split('/');
+            if (!normalized || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized) || parts.some(part => part === '..')) throw new Error('Paczka serwera zawiera nieprawidłową ścieżkę.');
+            if (!allowed.has(parts[0])) continue;
+            const destination = path.resolve(stage, ...parts);
+            if (!destination.startsWith(`${stage}${path.sep}`)) throw new Error('Paczka serwera zawiera nieprawidłową ścieżkę.');
+            if (entry.isDirectory) await fs.mkdir(destination, { recursive: true });
+            else {
+                await fs.mkdir(path.dirname(destination), { recursive: true });
+                await fs.writeFile(destination, entry.getData());
+            }
+        }
+        const packageInfo = JSON.parse(await fs.readFile(path.join(stage, 'package.json'), 'utf8'));
+        if (packageInfo.version !== version) throw new Error('Wersja paczki nie zgadza się z wydaniem.');
+        for (const name of ['package-lock.json', 'server.js', 'server-update-helper.js', 'public/admin/index.html', 'node_modules/express/package.json']) {
+            await fs.access(path.join(stage, name));
+        }
+        reportProgress(100);
+        return stage;
+    } catch (error) {
+        await fs.rm(stage, { recursive: true, force: true }).catch(() => {});
+        throw error;
+    }
+}
+
+function beginStandaloneServerRestart(stage, version) {
+    const helperPath = path.join(stage, 'server-update-helper.js');
+    const helper = spawn(process.execPath, [helperPath, String(process.pid), __dirname, stage, version, HOST, String(PORT)], {
+        cwd: __dirname, env: process.env, detached: true, stdio: 'ignore'
+    });
+    helper.once('error', error => {
+        isMaintenance = false;
+        serverUpdateStatus = { ...serverUpdateStatus, state: 'failed', stage: `Nie udało się uruchomić instalatora: ${error.message}`, progress: 0 };
+    });
+    helper.unref();
+    setTimeout(() => {
+        const forceClose = setTimeout(() => httpServer?.closeAllConnections?.(), 1500);
+        forceClose.unref?.();
+        httpServer.close(error => {
+            clearTimeout(forceClose);
+            if (error) {
+                isMaintenance = false;
+                serverUpdateStatus = { ...serverUpdateStatus, state: 'failed', stage: `Nie udało się zatrzymać serwera: ${error.message}`, progress: 0 };
+                return;
+            }
+            process.exit(0);
+        });
+    }, 500).unref?.();
+}
+
+async function prepareServerUpdate(reportProgress) {
+    if (PACKAGE_MANAGED_SERVER) {
+        const { release, version } = await fetchLatestRelease();
+        if (!isNewerVersion(version, VERSION)) return { updateAvailable: false };
+        const expectedAsset = `self-checkout-server_${version}_amd64.deb`;
+        const asset = release.assets?.find(item => item.name === expectedAsset);
+        if (!asset?.browser_download_url || !/^sha256:[0-9a-f]{64}$/.test(asset.digest || '')) {
+            throw new Error(`Wydanie ${version} nie zawiera zweryfikowanej paczki serwera .deb.`);
+        }
+        reportProgress(100);
+        return { updateAvailable: true, version, install: triggerDebPackageUpdate };
+    }
+    if (serverUpdateAdapter) {
+        const result = await serverUpdateAdapter.check();
+        if (!result?.updateAvailable) return { updateAvailable: false };
+        await serverUpdateAdapter.download(reportProgress);
+        return { updateAvailable: true, version: result.version, install: () => serverUpdateAdapter.install() };
+    }
+    const { release, version } = await fetchLatestRelease();
+    if (!isNewerVersion(version, VERSION)) return { updateAvailable: false };
+    const asset = release.assets?.find(item => item.name === `SelfCheckoutServer-${version}.zip`);
+    if (!asset?.browser_download_url) throw new Error(`Wydanie ${version} nie zawiera paczki serwera.`);
+    const stage = await downloadStandaloneServerBundle(version, asset.browser_download_url, reportProgress);
+    return { updateAvailable: true, version, install: () => beginStandaloneServerRestart(stage, version) };
+}
+
+app.get('/api/system/server-update/status', requireAdmin, async (req, res) => {
+    res.json({ currentVersion: VERSION, ...await getServerUpdateStatus() });
+});
+
+// Read-only update progress remains available while a package restart clears admin sessions.
+app.get('/api/system/server-update/public-status', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ currentVersion: VERSION, ...await getServerUpdateStatus() });
 });
 
 app.post('/api/system/server-update/start', requireAdmin, async (req, res) => {
-    if (!serverUpdateAdapter) {
-        return res.status(503).json({ success: false, message: 'Ten serwer nie jest uruchomiony przez aplikację desktopową z obsługą aktualizacji serwera.' });
+    if (!serverUpdateAdapter && !standaloneServerUpdatesEnabled) {
+        return res.status(503).json({ success: false, message: 'Aktualizator serwera nie jest dostępny w tym trybie uruchomienia.' });
     }
     if (!['idle', 'current', 'failed'].includes(serverUpdateStatus.state)) {
         return res.status(409).json({ success: false, message: 'Aktualizacja serwera jest już w toku.' });
@@ -407,19 +561,23 @@ app.post('/api/system/server-update/start', requireAdmin, async (req, res) => {
         serverUpdateDrainTimer = null;
         isMaintenance = true;
         try {
-            serverUpdateStatus = { ...serverUpdateStatus, state: 'checking', stage: 'Sprawdzanie wydania na GitHubie', progress: 5 };
-            const result = await serverUpdateAdapter.check();
-            if (!result?.updateAvailable) {
+            serverUpdateStatus = { ...serverUpdateStatus, state: 'checking', stage: 'Sprawdzanie wydania serwera', progress: 5 };
+            const result = await prepareServerUpdate(progress => {
+                serverUpdateStatus = { ...serverUpdateStatus, state: 'downloading', stage: 'Pobieranie aktualizacji serwera', progress: Math.max(0, Math.min(100, Math.round(progress || 0))) };
+            });
+            if (!result.updateAvailable) {
                 isMaintenance = false;
                 serverUpdateStatus = { ...serverUpdateStatus, state: 'current', stage: 'Serwer ma już najnowszą wersję', progress: 100 };
                 return;
             }
-            serverUpdateStatus = { ...serverUpdateStatus, state: 'downloading', stage: `Pobieranie wersji ${result.version || 'najnowszej'}`, progress: 0, latestVersion: result.version || null };
-            await serverUpdateAdapter.download(progress => {
-                serverUpdateStatus = { ...serverUpdateStatus, state: 'downloading', stage: 'Pobieranie aktualizacji serwera', progress: Math.max(0, Math.min(100, Math.round(progress || 0))) };
-            });
-            serverUpdateStatus = { ...serverUpdateStatus, state: 'installing', stage: 'Restart serwera i instalowanie aktualizacji', progress: 100 };
-            setTimeout(() => serverUpdateAdapter.install(), 1200).unref?.();
+            serverUpdateStatus = { ...serverUpdateStatus, state: 'installing', stage: 'Restart serwera i instalowanie aktualizacji', progress: 100, latestVersion: result.version };
+            setTimeout(async () => {
+                try { await result.install(); }
+                catch (error) {
+                    isMaintenance = false;
+                    serverUpdateStatus = { ...serverUpdateStatus, state: 'failed', stage: `Nie udało się uruchomić instalatora: ${error.message || 'nieznany błąd'}`, progress: 0 };
+                }
+            }, 1200).unref?.();
         } catch (error) {
             isMaintenance = false;
             serverUpdateStatus = { ...serverUpdateStatus, state: 'failed', stage: `Aktualizacja nie powiodła się: ${error.message || 'nieznany błąd'}`, progress: 0 };
@@ -862,7 +1020,8 @@ app.post('/api/transaction', async (req, res) => {
             return (Array.isArray(current) ? current : []).map(item => byId.has(item.id) ? { ...item, used: true, transactionId: transaction.id } : item);
         });
     }
-    res.json({ success: true, transactionId: transaction.id, total: transaction.total, savings: transaction.savings, loyaltyCardCode: transaction.loyaltyCardCode, date: transaction.date, items: transaction.items, vatSummary: transaction.vatSummary });
+    const receiptCode = crypto.createHash('sha256').update(`${transaction.id}|${transaction.total}|${transaction.date}`).digest('hex').slice(0, 12).toUpperCase();
+    res.json({ success: true, transactionId: transaction.id, receiptCode, total: transaction.total, savings: transaction.savings, loyaltyCardCode: transaction.loyaltyCardCode, date: transaction.date, items: transaction.items, vatSummary: transaction.vatSummary });
 });
 
 app.get('/api/reports/daily', requireManager, async (req, res) => {
@@ -967,11 +1126,11 @@ app.post('/api/pos/heartbeat', (req, res) => {
 });
 
 const ready = ensureDirs().then(() => new Promise((resolve, reject) => {
-    const server = app.listen(PORT, HOST, () => {
+    httpServer = app.listen(PORT, HOST, () => {
         console.log(`Store server running on http://${HOST}:${PORT} (${STORE_ID})`);
-        resolve(server);
+        resolve(httpServer);
     });
-    server.on('error', reject);
+    httpServer.on('error', reject);
 }));
 
 let lastAutoReportDate = null;

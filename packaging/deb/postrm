@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+case "$1" in
+  remove|purge)
+    deb-systemd-helper disable self-checkout-server.service >/dev/null || true
+    deb-systemd-helper disable self-checkout-server-update.path >/dev/null || true
+    systemctl daemon-reload || true
+    ;;
+esac
+# Store data is intentionally preserved when the package is removed.
+exit 0

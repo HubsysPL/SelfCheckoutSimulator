@@ -42,7 +42,6 @@ async function init() {
     await loadSettings();
     await loadVoiceTriggerMap();
     await loadBanners();
-    playVoiceEvent('start-screen');
     startBarcodeFocusInterval();
     startBannerCycle();
     startSystemCheck(); 
@@ -239,6 +238,7 @@ function hideStartScreen() {
     const screen = document.getElementById('startScreen');
     if (screen) {
         screen.classList.add('hidden');
+        playVoiceEvent('start-screen');
         setTimeout(() => {
             screen.style.display = 'none';
             barcodeInput.focus();
@@ -258,7 +258,6 @@ function showStartScreen() {
         cart.loyaltyCardCode = null;
         cart.loyaltyCardMessage = null;
         buyerNipDraft = '';
-        playVoiceEvent('start-screen');
         updateDisplay();
         document.getElementById('productsList').innerHTML = '';
         loadSettings(); 
@@ -724,7 +723,7 @@ async function processPayment(method) {
         
         await new Promise(r => setTimeout(r, 1000));
         closePaymentModal();
-        showReceipt(total, method, buyerNip, result.vatSummary || [], result.loyaltyCardCode || '', result.savings || 0);
+        showReceipt(total, method, buyerNip, result.vatSummary || [], result.loyaltyCardCode || '', result.savings || 0, result.transactionId || '', result.receiptCode || '', result.date || new Date().toISOString());
     } catch (e) {
         showAlert(e.message || 'Błąd płatności', 'error');
     } finally {
@@ -758,35 +757,47 @@ function confirmBlik() {
     else showAlert('Wpisz 6 cyfr', 'error');
 }
 
-function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardCode = '', savings = 0) {
+function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardCode = '', savings = 0, transactionId = '', receiptCode = '', saleDate = '') {
+    const sale = saleDate ? new Date(saleDate) : new Date();
     const dateEl = document.getElementById('receiptDate');
-    dateEl.textContent = new Date().toLocaleString();
-    
+    const txEl = document.getElementById('receiptTransactionId');
+    const posEl = document.getElementById('receiptPosId');
+    const methodEl = document.getElementById('receiptMethod');
+    const codeEl = document.getElementById('receiptCode');
+    if (dateEl) dateEl.textContent = sale.toLocaleString();
+    if (txEl) txEl.textContent = transactionId ? transactionId.slice(0, 8).toUpperCase() : '—';
+    if (posEl) posEl.textContent = POS_ID || '—';
+    if (methodEl) methodEl.textContent = method;
+    if (codeEl) codeEl.textContent = receiptCode ? `Kod paragonu: ${receiptCode}` : '';
+
     const content = document.getElementById('receiptContent');
-    content.innerHTML = cart.map(item => {
-        const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
-        const price = Number.isFinite(item.finalPrice) ? item.finalPrice : (promoActive ? item.promotionPrice : item.price);
-        const quantity = item.weight ? item.quantity.toFixed(3) : item.quantity;
-        const unit = item.unit || (item.weight ? 'kg' : 'szt.');
-        const lineTotal = Number.isFinite(item.finalLineTotal) ? item.finalLineTotal : Number((item.quantity * price).toFixed(2));
-        return `
-            <div class="receipt-item" style="display:grid;grid-template-columns:1fr auto;gap:8px;font-family:monospace;font-size:0.9em;">
-                <span>${escapeHtml(item.name.substring(0,20))}<br>${quantity} ${escapeHtml(unit)} × ${price.toFixed(2)} zł (${Number(item.vatRate ?? 23)}%)</span>
-                <strong style="text-align:right;white-space:nowrap">${lineTotal.toFixed(2)} zł</strong>
-            </div>
-        `;
-    }).join('') + `
-        <div style="border-top:1px dashed #000; margin-top:10px; padding-top:5px; display:flex; justify-content:space-between; font-weight:bold; font-size:1.2em;">
-            <span>SUMA:</span>
-            <span>${total.toFixed(2)} zł</span>
+    content.innerHTML = `
+        <div class="receipt-items">
+            ${cart.map(item => {
+                const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
+                const price = Number.isFinite(item.finalPrice) ? item.finalPrice : (promoActive ? item.promotionPrice : item.price);
+                const quantity = item.weight ? item.quantity.toFixed(3) : item.quantity;
+                const unit = item.unit || (item.weight ? 'kg' : 'szt.');
+                const lineTotal = Number.isFinite(item.finalLineTotal) ? item.finalLineTotal : Number((item.quantity * price).toFixed(2));
+                return `
+                    <div class="receipt-row">
+                        <div>
+                            <div class="receipt-name">${escapeHtml(item.name.substring(0, 28))}</div>
+                            <div class="receipt-qty">${quantity} ${escapeHtml(unit)} × ${price.toFixed(2)} zł · VAT ${Number(item.vatRate ?? 23)}%</div>
+                        </div>
+                        <div class="receipt-amount">${lineTotal.toFixed(2)} zł</div>
+                    </div>
+                `;
+            }).join('')}
         </div>
-        ${vatSummary.length ? `<div style="border-top:1px dashed #000; margin-top:8px; padding-top:5px; font-size:.78em"><strong>PTU według stawek VAT</strong>${vatSummary.map(row => `<div style="display:flex;justify-content:space-between"><span>${Number(row.rate)}% · netto ${Number(row.net).toFixed(2)} zł · PTU ${Number(row.tax).toFixed(2)} zł</span><span>${Number(row.gross).toFixed(2)} zł</span></div>`).join('')}</div>` : ''}
-        ${loyaltyCardCode ? `<div style="margin-top:5px;font-size:.85em">Karta lojalnościowa: ${escapeHtml(loyaltyCardCode)}</div>` : ''}
-        ${savings > 0 ? `<div style="margin-top:3px;font-size:.9em;font-weight:bold">Zaoszczędzono: ${Number(savings).toFixed(2)} zł</div>` : ''}
-        ${buyerNip ? `<div style="margin-top:5px;font-size:.85em">NIP nabywcy: ${buyerNip}</div>` : ''}
-        <div style="margin-top:5px; font-size:0.8em; text-align:right;">Metoda: ${method}</div>
+        <div class="receipt-separator"></div>
+        <div class="receipt-summary-row"><span>SUMA:</span><strong>${total.toFixed(2)} zł</strong></div>
+        ${vatSummary.length ? `<div class="receipt-vat"><div class="receipt-vat-head"><span>Stawka</span><span>Netto</span><span>PTU</span><span>Brutto</span></div>${vatSummary.map(row => `<div class="receipt-vat-row"><span>${Number(row.rate)}%</span><span>${Number(row.net).toFixed(2)} zł</span><span>${Number(row.tax).toFixed(2)} zł</span><span>${Number(row.gross).toFixed(2)} zł</span></div>`).join('')}</div>` : ''}
+        ${loyaltyCardCode ? `<div class="receipt-meta-row"><span>Karta lojalnościowa:</span><strong>${escapeHtml(loyaltyCardCode)}</strong></div>` : ''}
+        ${savings > 0 ? `<div class="receipt-meta-row"><span>Zaoszczędzono:</span><strong>${Number(savings).toFixed(2)} zł</strong></div>` : ''}
+        ${buyerNip ? `<div class="receipt-meta-row"><span>NIP nabywcy:</span><strong>${escapeHtml(buyerNip)}</strong></div>` : ''}
     `;
-    
+
     document.getElementById('receiptModal').classList.add('show');
     playVoiceEvent('sale-completed');
 }

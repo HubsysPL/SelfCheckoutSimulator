@@ -20,7 +20,7 @@ Admin ───── VPN ────┘
 - W docelowym wdrożeniu wszystkie kasy i komputer administratora łączą się z serwerem przez VPN; nie zakładamy bezpośredniego dostępu POS z LAN.
 - Serwer sklepu działa na osobnym komputerze lub VM. VPN (np. WireGuard) może działać na tej samej maszynie, routerze albo bramie. Aplikacja nie wystawia API do publicznego internetu, a reguły zapory dopuszczają je wyłącznie z adresacji VPN.
 - W trybie developerskim serwer i POS działają lokalnie na jednym komputerze, bez VPN i bez dostępu z innych urządzeń.
-- `SERVER_URL` wskazuje serwer, a `POS_ID` identyfikuje stanowisko. Instalacja serwera i klienta POS to dwa tryby tej samej aplikacji.
+- `SERVER_URL` wskazuje serwer, a `POS_ID` identyfikuje stanowisko. W docelowym wdrożeniu serwer jest osobnym pakietem/usługą; aplikacja POS łączy się z jego API.
 - Pierwszy etap obejmuje jeden serwer i wiele POS-ów w jednym sklepie. `storeId` w modelu danych przygotowuje późniejsze oddzielenie sklepów.
 
 ## Dane i współbieżność
@@ -74,6 +74,14 @@ Serwer koordynuje wdrożenie wersji na kasach i widzi ich stan: `ready`, `sale-a
 5. Wdrożenie odbywa się partiami, domyślnie po jednej kasie, aby pozostałe stanowiska mogły obsługiwać klientów.
 
 Tryb serwisowy jest stanem serwera, a nie tylko lokalną flagą w oknie POS. Zwykła aktualizacja pojedynczej kasy nie może przerwać trwającej sprzedaży ani uruchomić nowej w trakcie drenażu.
+
+## Pakowanie i aktualizacja serwera
+
+Serwer Linux jest osobną paczką `.deb` i usługą `systemd`, niezależną od AppImage POS. Kod jest instalowany w `/usr/lib/self-checkout-server`, konfiguracja w `/etc/self-checkout-server/server.env`, a dane sklepu w `/var/lib/self-checkout-server/data`. Pakiet zawiera runtime Node.js 26 LTS, więc instalacja nie wymaga osobnego instalowania Node.
+
+Proces API działa jako użytkownik systemowy `selfcheckout` z `NoNewPrivileges` i zapisem ograniczonym do katalogu danych. Panel może zgłosić żądanie aktualizacji przez pojedynczy plik kontrolny; osobna jednostka `systemd` wykonuje pobranie pakietu i instalację `dpkg` jako root. Jednostka sprawdza nazwę, wersję, architekturę i SHA-256 pakietu z oficjalnego wydania. Postęp jest zapisywany poza kodem, więc pozostaje widoczny po restarcie usługi. Pierwszą instalację `.deb` wykonuje administrator systemu.
+
+AppImage i instalator Windows pozostają klientami POS. Ich aktualizacje są niezależne od aktualizacji pakietu serwera. Lokalny tryb demonstracyjny nadal może uruchomić wbudowany serwer.
 
 ## Raporty dobowe
 

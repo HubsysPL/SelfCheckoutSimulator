@@ -5,7 +5,8 @@ A configurable self-checkout simulator for Windows and Linux. It supports a loca
 ## Platforms
 
 - Windows 10 and 11 (64-bit)
-- Linux (64-bit AppImage)
+- Linux POS client (64-bit AppImage)
+- Linux store server (64-bit Debian package, `.deb`)
 
 ## Run from source
 
@@ -24,7 +25,41 @@ The local demo admin PIN is `1234`. Change it in **System → Bezpieczeństwo ko
 
 Docelowo uruchom serwer sklepu na osobnym komputerze lub VM. Każda kasa oraz komputer administratora łączą się z nim przez własny peer WireGuard. `APP_HOST` wskazuje adres WireGuard serwera, a każda kasa ma własny `POS_ID`.
 
-Linux store server example:
+For a separate Linux store server, install the `self-checkout-server_<version>_amd64.deb` release package. It includes the Node.js 26 LTS runtime, runs as a system service, keeps program files under `/usr/lib/self-checkout-server`, configuration in `/etc/self-checkout-server/server.env`, and persistent store data in `/var/lib/self-checkout-server/data`.
+
+After installing the package, edit the service configuration to select the server interface and set a private initial admin PIN, then restart the service:
+
+```sh
+sudoedit /etc/self-checkout-server/server.env
+sudo systemctl restart self-checkout-server
+```
+
+For a WireGuard server address, set `APP_HOST` to that tunnel address. `APP_HOST=0.0.0.0` is also available when access should be allowed on multiple interfaces; restrict the port with the host firewall and VPN configuration.
+
+### Dostęp do panelu z zaufanej sieci LAN
+
+Domyślnie serwer słucha tylko na `127.0.0.1`, więc panel nie jest osiągalny z innego PC. Aby udostępnić go w zaufanej sieci, ustaw interfejs i ogranicz port do zakresu LAN na zaporze serwera:
+
+```sh
+sudoedit /etc/self-checkout-server/server.env
+# APP_HOST=0.0.0.0
+# APP_PORT=3000
+# INITIAL_ADMIN_PIN=123456   # tylko przed pierwszym uruchomieniem w trybie sieciowym
+
+# ufw
+sudo ufw allow from 192.168.100.0/24 to any port 3000 proto tcp comment 'Self Checkout Simulator'
+
+# alternatywnie firewalld
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.100.0/24" port port="3000" protocol="tcp" accept'
+sudo firewall-cmd --reload
+
+sudo systemctl restart self-checkout-server
+curl http://192.168.100.50:3000/api/system/status
+```
+
+Panel otwierasz pod `http://192.168.100.50:3000/admin`. Podmień przykładowy CIDR i adres serwera na własne. Jeśli dane sklepu już istnieją, zamiast `INITIAL_ADMIN_PIN` zmień demonstracyjny PIN w **System → Bezpieczeństwo konta** przed udostępnieniem panelu. Nie wystawiaj portu `3000` na internet; do produkcji użyj VPN lub HTTPS z reverse proxy.
+
+Run directly from source for development:
 
 ```sh
 APP_HOST=10.77.0.1 APP_PORT=3000 STORE_ID=STORE-01 INITIAL_ADMIN_PIN=654321 node server.js
@@ -62,17 +97,19 @@ The network mode is still a portfolio prototype: it currently uses a single Node
 npm run dist
 ```
 
-Build output is written to `dist/`. Windows builds need to be produced on Windows and Linux builds on Linux.
+Build output is written to `dist/`. Windows builds need to be produced on Windows and Linux builds on Linux. GitHub Releases also attach a separate `.deb` for the store server.
 
 ## Releases and in-app updates
 
-Update the version in `package.json` and `package-lock.json`, then create and push a matching version tag such as `v1.0.1`. GitHub Actions builds the Windows installer and Linux AppImage, then attaches both installers and the update metadata to a GitHub Release. Updates are not downloaded in the background. An administrator can start a rollout for online POS terminals; each terminal finishes its active sale, shows the service/update stages and download percentage, then restarts and reports its status to the admin panel.
+Update the version in `package.json` and `package-lock.json`, then create and push a matching version tag such as `v1.0.1`. GitHub Actions builds the Windows installer, Linux POS AppImage, and standalone Linux server `.deb`, then attaches them and their update metadata to a GitHub Release. Updates are not downloaded in the background. An administrator can start a rollout for online POS terminals; each terminal finishes its active sale, shows the service/update stages and download percentage, then restarts and reports its status to the admin panel.
 
 The application data and uploaded images are stored separately from installed program files. Bootstrap is bundled locally, so the admin panel works offline. Optional third-party modules and a plugin catalog are a future extension; the current version does not install plugins.
 
 ### Aktualizacja serwera z panelu
 
-Jeśli serwer działa w tle jako część Self Checkout Simulator uruchomionego na hoście sklepu, panel można otworzyć na innym urządzeniu i użyć **System → Aktualizacja serwera sklepu**. Serwer wstrzyma nowe transakcje, poczeka na zakończenie otwartych paragonów, pobierze wydanie, pokaże postęp i uruchomi aplikację ponownie. Dane sklepu pozostają w katalogu danych użytkownika. Pierwsze wydanie zawierające ten mechanizm trzeba zainstalować ręcznie na hoście serwera; kolejne aktualizacje można zlecać z panelu.
+Serwer zainstalowany pakietem `.deb` działa niezależnie od AppImage kasy jako usługa `self-checkout-server`. W **System → Aktualizacja serwera sklepu** panel wstrzymuje nowe transakcje, czeka na zakończenie aktywnych paragonów, a następnie zleca instalację oficjalnego pakietu przez osobną usługę systemową. Serwer API działa jako użytkownik bez uprawnień administratora; usługa aktualizująca pobiera tylko pakiet o oczekiwanej nazwie z wydania GitHub i weryfikuje jego SHA-256 przed instalacją. Pliki konfiguracyjne i dane sklepu pozostają poza katalogiem programu.
+
+Pierwsze wdrożenie serwera wymaga jednorazowej instalacji `.deb` z uprawnieniami administratora. Po niej kolejne aktualizacje są uruchamiane z panelu. Aktualizacja AppImage POS pozostaje osobnym procesem.
 
 ## License
 

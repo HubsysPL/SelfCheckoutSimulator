@@ -666,7 +666,7 @@
 
         async function loadServerUpdateStatus() {
             try {
-                const response = await fetch(`${API_URL}/system/server-update/status`);
+                const response = await fetch(`${API_URL}/system/server-update/public-status`, { cache: 'no-store' });
                 if (!response.ok) return;
                 const result = await response.json();
                 document.getElementById('serverUpdateVersion').textContent = result.currentVersion || 'Nieznana';
@@ -705,7 +705,7 @@
             const tick = async () => {
                 attempts++;
                 await loadServerUpdateStatus();
-                const response = await fetch(`${API_URL}/system/server-update/status`).catch(() => null);
+                const response = await fetch(`${API_URL}/system/server-update/public-status`, { cache: 'no-store' }).catch(() => null);
                 const data = response?.ok ? await response.json().catch(() => null) : null;
                 if (data && data.state === 'idle' && serverUpdatePreviousVersion && data.currentVersion !== serverUpdatePreviousVersion) {
                     const info = document.getElementById('serverUpdateInfo');

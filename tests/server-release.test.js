@@ -67,7 +67,7 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((await request('/scripts-js.js')).status, 200);
     const posScript = await (await request('/scripts-js.js')).text();
     for (const feature of ['minimumAge', 'buyerNip', 'activeSaleId', 'reportManagedUpdate', 'item.unit || (item.weight ? \'kg\' : \'szt.\')']) assert.ok(posScript.includes(feature), `POS behavior includes ${feature}`);
-    for (const feature of ['/transaction/quote', 'finalLineTotal', 'Karta lojalnościowa:', 'Zaoszczędzono:']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
+    for (const feature of ['/transaction/quote', 'finalLineTotal', 'Karta lojalnościowa:', 'Zaoszczędzono:', 'receiptCode', 'receipt-row', 'receipt-qty', 'receipt-amount', 'Kod paragonu']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
     assert.equal((await request('/api/system/status')).headers.get('x-frame-options'), 'DENY');
 
     const blockedWrite = await json('/api/products', { method: 'POST', body: { barcode: 'X', name: 'No', price: 1, category: 'x' } });
@@ -91,8 +91,12 @@ test('release smoke: core server features and authorization', async () => {
     const serverUpdateStatus = await json('/api/system/server-update/status', { cookie: currentAdmin });
     assert.equal(serverUpdateStatus.response.status, 200);
     assert.equal(serverUpdateStatus.data.currentVersion, require('../package.json').version);
+    const publicServerUpdateStatus = await json('/api/system/server-update/public-status');
+    assert.equal(publicServerUpdateStatus.response.status, 200, 'read-only update progress remains available after a service restart clears sessions');
+    assert.equal(publicServerUpdateStatus.data.currentVersion, require('../package.json').version);
+    assert.equal(publicServerUpdateStatus.data.state, 'idle');
     const serverUpdateStart = await json('/api/system/server-update/start', { method: 'POST', cookie: currentAdmin, body: {} });
-    assert.equal(serverUpdateStart.response.status, 503, 'a plain Node server without the desktop updater cannot install an app update');
+    assert.equal(serverUpdateStart.response.status, 503, 'a server module loaded by the test runner cannot restart itself');
     assert.equal((await login('1234')).response.status, 401);
     assert.equal((await login('654321')).response.status, 200);
 
@@ -210,6 +214,8 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal(transaction.data.loyaltyCardCode, 'CARD-TEST');
     assert.equal(transaction.data.items.find(item => item.barcode === 'TEST-ITEM').lineTotal, 7);
     assert.equal(transaction.data.vatSummary.find(row => row.rate === 0).gross, 7);
+    assert.match(transaction.data.transactionId, /^[0-9a-f-]{36}$/);
+    assert.match(transaction.data.receiptCode, /^[0-9A-F]{12}$/);
     assert.equal((await json('/api/transaction', { method: 'POST', body: { items: [{ barcode: 'TEST-ITEM', quantity: 1 }], method: 'GOTÓWKA', buyerNip: '1234567890' } })).response.status, 400);
     assert.equal((await json('/api/transaction', { method: 'POST', body: { items: [{ barcode: '9788383800714', quantity: 1 }], method: 'GOTÓWKA' } })).response.status, 403);
 
