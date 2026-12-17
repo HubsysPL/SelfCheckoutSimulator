@@ -141,6 +141,57 @@ test('release smoke: core server features and authorization', async () => {
     for (const feature of ['onScreenKeyboard', 'oskNumpad', 'oskOk', 'oskCancel']) assert.ok(keyboardModule.includes(feature), `keyboard module includes ${feature}`);
     for (const feature of ['openBuyerNipKeyboard', 'openAgeCheckKeyboard', 'openSystemControlKeyboard']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
     assert.ok(!posScript.includes('prompt('), 'POS no longer relies on the browser prompt() for PIN entry');
+
+    // HUB-336: pełny CRUD produktów, promocji i kart.
+    const productRes = await json('/api/products', { cookie: admin.cookie });
+    assert.equal(productRes.response.status, 200, 'products can be listed');
+    const sampleProduct = productRes.data.find(item => item.barcode === '5901234123457') || productRes.data[0];
+    assert.ok(sampleProduct, 'there is a product to edit');
+    const updatedProduct = await json(`/api/products/${encodeURIComponent(sampleProduct.barcode)}`, {
+        method: 'PUT', cookie: admin.cookie, body: { name: 'Produkt po edycji', price: 1.23, vatRate: 8, category: 'testy', unit: 'szt.' }
+    });
+    assert.equal(updatedProduct.response.status, 200, 'product can be edited');
+    assert.equal(updatedProduct.data.product.name, 'Produkt po edycji', 'edited product keeps the new name');
+    assert.equal(updatedProduct.data.product.vatRate, 8, 'edited product keeps the new VAT rate');
+    const promoSave = await json('/api/promotions', {
+        method: 'POST', cookie: admin.cookie, body: { barcode: sampleProduct.barcode, newPrice: 0.99, cardOnly: true }
+    });
+    assert.equal(promoSave.response.status, 200, 'promotion can be created');
+    const updatedPromo = await json(`/api/promotions/${encodeURIComponent(sampleProduct.barcode)}`, {
+        method: 'PUT', cookie: admin.cookie, body: { newPrice: 0.88, cardOnly: false }
+    });
+    assert.equal(updatedPromo.response.status, 200, 'promotion can be edited');
+    assert.equal(updatedPromo.data.promotion.newPrice, 0.88, 'edited promotion keeps the new price');
+    const cardSave = await json('/api/loyalty-cards', {
+        method: 'POST', cookie: admin.cookie, body: { barcode: 'TEST-CARD-CRUD', label: 'Opis karty' }
+    });
+    assert.equal(cardSave.response.status, 200, 'loyalty card can be created');
+    const updatedCard = await json('/api/loyalty-cards/TEST-CARD-CRUD', {
+        method: 'PUT', cookie: admin.cookie, body: { label: 'Nowy opis' }
+    });
+    assert.equal(updatedCard.response.status, 200, 'loyalty card can be edited');
+    assert.equal(updatedCard.data.card.label, 'Nowy opis', 'edited card keeps the new label');
+    const cardScan = await json('/api/scan/TEST-CARD-CRUD', { cookie: admin.cookie });
+    assert.equal(cardScan.data.isLoyaltyCard, true, 'edited card is still recognised when scanned');
+    await json('/api/loyalty-cards/TEST-CARD-CRUD', { method: 'DELETE', cookie: admin.cookie });
+    for (const feature of ['editProduct', 'editPromo', 'editLoyaltyCard']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+
+    // przywrócenie danych testowych, aby nie wpływały na dalszą część testu
+    await json(`/api/products/${encodeURIComponent(sampleProduct.barcode)}`, {
+        method: 'PUT', cookie: admin.cookie,
+        body: {
+            name: sampleProduct.name, price: sampleProduct.price, vatRate: sampleProduct.vatRate,
+            category: sampleProduct.category, unit: sampleProduct.unit || 'szt.', minimumAge: sampleProduct.minimumAge || ''
+        }
+    });
+    const existingPromo = (await json('/api/promotions', { cookie: admin.cookie })).data.find(item => item.barcode === sampleProduct.barcode);
+    if (existingPromo) {
+        await json(`/api/promotions/${encodeURIComponent(sampleProduct.barcode)}`, {
+            method: 'PUT', cookie: admin.cookie, body: { newPrice: existingPromo.newPrice, cardOnly: Boolean(existingPromo.cardOnly) }
+        });
+    } else {
+        await json(`/api/promotions/${encodeURIComponent(sampleProduct.barcode)}`, { method: 'DELETE', cookie: admin.cookie });
+    }
     assert.equal((await json('/api/auth/me', { cookie: admin.cookie })).data.authenticated, true);
 
     const changed = await json('/api/auth/change-pin', {

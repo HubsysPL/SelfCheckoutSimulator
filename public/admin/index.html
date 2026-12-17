@@ -92,7 +92,10 @@
                     <h3>Promocje</h3>
                     <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addPromoModal">Dodaj Promocję</button>
                 </div>
-                <table class="table"><tbody id="promotionsTableBody"></tbody></table>
+                <table class="table">
+                    <thead><tr><th>Produkt</th><th>Cena promocyjna</th><th>Warunki</th><th class="text-end">Akcje</th></tr></thead>
+                    <tbody id="promotionsTableBody"></tbody>
+                </table>
             </div>
 
             <!-- Karty Lojalnościowe -->
@@ -104,7 +107,10 @@
                         <button class="btn btn-primary" onclick="addLoyaltyCard()">Dodaj</button>
                     </div>
                 </div>
-                <table class="table"><tbody id="cardsTableBody"></tbody></table>
+                <table class="table">
+                    <thead><tr><th>Kod</th><th>Opis</th><th class="text-end">Akcje</th></tr></thead>
+                    <tbody id="cardsTableBody"></tbody>
+                </table>
             </div>
 
             <div class="tab-pane fade" id="voiceMessages" data-role-admin>
@@ -418,6 +424,29 @@ npm start</code></pre>
                     </form>
                 </div>
                 <div class="modal-footer"><button class="btn btn-primary" onclick="saveProduct()">Zapisz</button></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Promocji (dodanie / edycja) -->
+    <div class="modal fade" id="addPromoModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header"><h5 id="promoModalTitle">Promocja</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <label class="form-label">Produkt</label>
+                    <select class="form-select mb-2" id="promoProductSelect"></select>
+                    <label class="form-label">Cena promocyjna</label>
+                    <input type="number" step="0.01" min="0" class="form-control mb-2" id="promoNewPrice">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="promoCardOnly">
+                        <label class="form-check-label" for="promoCardOnly">Cena obowiązuje tylko po zeskanowaniu karty</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" onclick="savePromo()">Zapisz</button>
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">Anuluj</button>
+                </div>
             </div>
         </div>
     </div>
@@ -925,9 +954,14 @@ npm start</code></pre>
             const categories = [...new Set(data.map(p => p.category))];
             document.getElementById('categorySuggestions').innerHTML = categories.map(c => `<option value="${escapeHtml(c)}">`).join('');
             document.getElementById('productsTableBody').innerHTML = data.map(p => `
-                <tr><td>${escapeHtml(p.barcode)}</td><td>${escapeHtml(p.name)}</td><td>${Number(p.price).toFixed(2)} zł</td><td>${Number(p.vatRate ?? 23)}%</td><td>${escapeHtml(p.category)}</td><td>${p.minimumAge ? `${Number(p.minimumAge)}+` : '—'}</td><td><button class="btn btn-danger btn-sm" data-product-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>
+                <tr><td>${escapeHtml(p.barcode)}</td><td>${escapeHtml(p.name)}</td><td>${Number(p.price).toFixed(2)} zł</td><td>${Number(p.vatRate ?? 23)}%</td><td>${escapeHtml(p.category)}</td><td>${p.minimumAge ? `${Number(p.minimumAge)}+` : '—'}</td><td class="text-end text-nowrap"><button class="btn btn-outline-primary btn-sm" data-edit-product="${escapeHtml(p.barcode)}">Edytuj</button> <button class="btn btn-danger btn-sm" data-product-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>
             `).join('');
-            document.getElementById('productsTableBody').onclick = event => { const button = event.target.closest('[data-product-barcode]'); if (button) deleteProduct(button.dataset.productBarcode); };
+            document.getElementById('productsTableBody').onclick = event => {
+                const editButton = event.target.closest('[data-edit-product]');
+                if (editButton) { editProduct(editButton.dataset.editProduct); return; }
+                const button = event.target.closest('[data-product-barcode]');
+                if (button) deleteProduct(button.dataset.productBarcode);
+            };
         }
 
         async function loadBanners() {
@@ -1041,6 +1075,9 @@ npm start</code></pre>
         }
 
         // --- (Rest of existing functions updated for consistency) ---
+        let editingProductBarcode = null;
+        let editingPromoBarcode = null;
+
         async function saveProduct() {
             const form = document.getElementById('productForm');
             const fileInput = document.getElementById('productImageInput');
@@ -1056,20 +1093,68 @@ npm start</code></pre>
             data.weight = data.unit === 'kg';
             data.minimumAge = data.minimumAge ? Number(data.minimumAge) : null;
             if (imagePath) data.imagePath = imagePath;
-            const response = await fetch(`${API_URL}/products`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
+            const editing = editingProductBarcode;
+            const response = editing
+                ? await fetch(`${API_URL}/products/${encodeURIComponent(editing)}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
+                : await fetch(`${API_URL}/products`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
             if (!response.ok) { const result = await response.json(); alert(result.message || 'Nie udało się zapisać produktu.'); return; }
             bootstrap.Modal.getInstance(document.getElementById('addProductModal')).hide();
+            editingProductBarcode = null;
             loadProducts();
         }
+
+        async function editProduct(barcode) {
+            const res = await fetch(`${API_URL}/products`);
+            const products = await res.json();
+            const product = products.find(item => item.barcode === barcode);
+            if (!product) { alert('Nie znaleziono produktu.'); return; }
+            editingProductBarcode = barcode;
+            const form = document.getElementById('productForm');
+            form.elements.barcode.value = product.barcode || '';
+            form.elements.barcode.readOnly = true;
+            form.elements.name.value = product.name || '';
+            form.elements.price.value = product.price ?? '';
+            form.elements.category.value = product.category || '';
+            form.elements.unit.value = product.unit || 'szt.';
+            form.elements.vatRate.value = String(product.vatRate ?? 23);
+            form.elements.minimumAge.value = product.minimumAge ? String(product.minimumAge) : '';
+            document.querySelector('#addProductModal .modal-header h5').textContent = 'Edycja produktu';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('addProductModal')).show();
+        }
+
         document.getElementById('addProductModal').addEventListener('show.bs.modal', () => {
+            if (editingProductBarcode) return;
             document.getElementById('productVatRate').value = document.getElementById('settingDefaultVat').value || '23';
+        });
+        document.getElementById('addProductModal').addEventListener('hidden.bs.modal', () => {
+            editingProductBarcode = null;
+            const form = document.getElementById('productForm');
+            form.reset();
+            form.elements.barcode.readOnly = false;
+            document.querySelector('#addProductModal .modal-header h5').textContent = 'Produkt';
         });
 
         async function deleteProduct(b) { if(confirm('Usunąć?')) { await fetch(`${API_URL}/products/${b}`, {method:'DELETE'}); loadProducts(); } }
         async function loadLoyaltyCards() { 
             const res = await fetch(`${API_URL}/loyalty-cards`); const cards = await res.json();
-            document.getElementById('cardsTableBody').innerHTML = cards.map(c => `<tr><td>${escapeHtml(c)}</td><td><button class="btn btn-danger btn-sm" data-card-barcode="${escapeHtml(c)}">Usuń</button></td></tr>`).join('');
-            document.getElementById('cardsTableBody').onclick = event => { const button = event.target.closest('[data-card-barcode]'); if (button) deleteLoyaltyCard(button.dataset.cardBarcode); };
+            document.getElementById('cardsTableBody').innerHTML = cards.map(card => {
+                const code = typeof card === 'string' ? card : card.code;
+                const label = typeof card === 'string' ? '' : (card.label || '');
+                return `<tr><td><code>${escapeHtml(code)}</code></td><td>${escapeHtml(label) || '—'}</td><td class="text-end text-nowrap"><button class="btn btn-outline-primary btn-sm" data-edit-card="${escapeHtml(code)}">Edytuj</button> <button class="btn btn-danger btn-sm" data-card-barcode="${escapeHtml(code)}">Usuń</button></td></tr>`;
+            }).join('');
+            document.getElementById('cardsTableBody').onclick = event => {
+                const editButton = event.target.closest('[data-edit-card]');
+                if (editButton) { editLoyaltyCard(editButton.dataset.editCard); return; }
+                const button = event.target.closest('[data-card-barcode]');
+                if (button) deleteLoyaltyCard(button.dataset.cardBarcode);
+            };
+        }
+        async function editLoyaltyCard(code) {
+            const label = prompt('Opis karty (np. nazwa programu lojalnościowego):', '');
+            if (label === null) return;
+            const res = await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(code)}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({label})});
+            if (!res.ok) { const result = await res.json(); alert(result.message || 'Nie udało się zapisać karty.'); return; }
+            loadLoyaltyCards();
         }
         async function addLoyaltyCard() { const b = document.getElementById('newCardBarcode').value; const res = await fetch(`${API_URL}/loyalty-cards`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({barcode:b})}); if (!res.ok) alert('Kod karty może zawierać tylko litery, cyfry, kropkę, myślnik i podkreślenie.'); loadLoyaltyCards(); }
         async function deleteLoyaltyCard(b) { await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(b)}`, {method:'DELETE'}); loadLoyaltyCards(); }
@@ -1267,14 +1352,63 @@ npm start</code></pre>
         async function uploadLogo() { const fd = new FormData(); fd.append('logo', document.getElementById('logoUploadInput').files[0]); await fetch(`${API_URL}/upload-logo`, {method:'POST', body:fd}); loadSettings(); }
         
         // --- Promocje Placeholder Logic ---
+        async function savePromo() {
+            const barcode = document.getElementById('promoProductSelect').value;
+            if (!barcode) { alert('Wybierz produkt.'); return; }
+            const body = {
+                barcode,
+                newPrice: parseFloat(document.getElementById('promoNewPrice').value),
+                cardOnly: document.getElementById('promoCardOnly').checked
+            };
+            const editing = editingPromoBarcode;
+            const response = editing
+                ? await fetch(`${API_URL}/promotions/${encodeURIComponent(editing)}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) })
+                : await fetch(`${API_URL}/promotions`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+            if (!response.ok) { const result = await response.json(); alert(result.message || 'Nie udało się zapisać promocji.'); return; }
+            bootstrap.Modal.getInstance(document.getElementById('addPromoModal')).hide();
+            editingPromoBarcode = null;
+            loadPromotions();
+        }
+
+        async function editPromo(barcode) {
+            const [pRes, prodRes] = await Promise.all([fetch(`${API_URL}/promotions`), fetch(`${API_URL}/products`)]);
+            const promos = await pRes.json();
+            const products = await prodRes.json();
+            const promo = promos.find(item => item.barcode === barcode);
+            if (!promo) { alert('Nie znaleziono promocji.'); return; }
+            editingPromoBarcode = barcode;
+            const select = document.getElementById('promoProductSelect');
+            select.innerHTML = products.map(product => `<option value="${escapeHtml(product.barcode)}">${escapeHtml(product.name)}</option>`).join('');
+            select.value = barcode;
+            document.getElementById('promoNewPrice').value = promo.newPrice ?? '';
+            document.getElementById('promoCardOnly').checked = Boolean(promo.cardOnly);
+            document.getElementById('promoModalTitle').textContent = 'Edycja promocji';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('addPromoModal')).show();
+        }
+
+        document.getElementById('addPromoModal').addEventListener('show.bs.modal', async () => {
+            if (editingPromoBarcode) return;
+            const res = await fetch(`${API_URL}/products`);
+            const products = await res.json();
+            document.getElementById('promoProductSelect').innerHTML = products.map(product => `<option value="${escapeHtml(product.barcode)}">${escapeHtml(product.name)}</option>`).join('');
+            document.getElementById('promoNewPrice').value = '';
+            document.getElementById('promoCardOnly').checked = false;
+            document.getElementById('promoModalTitle').textContent = 'Promocja';
+        });
+
         async function loadPromotions() {
             const [pRes, prodRes] = await Promise.all([fetch(`${API_URL}/promotions`), fetch(`${API_URL}/products`)]);
             const promos = await pRes.json(); const products = await prodRes.json();
             document.getElementById('promotionsTableBody').innerHTML = promos.map(p => {
                 const prod = products.find(pr => pr.barcode === p.barcode);
-                return `<tr><td>${escapeHtml(prod?prod.name:p.barcode)}</td><td>${Number(p.newPrice).toFixed(2)} zł</td><td><button class="btn btn-danger btn-sm" data-promo-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>`;
+                return `<tr><td>${escapeHtml(prod?prod.name:p.barcode)}</td><td>${Number(p.newPrice).toFixed(2)} zł</td><td>${p.cardOnly ? 'tylko z kartą' : '—'}</td><td class="text-end text-nowrap"><button class="btn btn-outline-primary btn-sm" data-edit-promo="${escapeHtml(p.barcode)}">Edytuj</button> <button class="btn btn-danger btn-sm" data-promo-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>`;
             }).join('');
-            document.getElementById('promotionsTableBody').onclick = event => { const button = event.target.closest('[data-promo-barcode]'); if (button) deletePromo(button.dataset.promoBarcode); };
+            document.getElementById('promotionsTableBody').onclick = event => {
+                const editButton = event.target.closest('[data-edit-promo]');
+                if (editButton) { editPromo(editButton.dataset.editPromo); return; }
+                const button = event.target.closest('[data-promo-barcode]');
+                if (button) deletePromo(button.dataset.promoBarcode);
+            };
         }
 
         async function restoreAdminSession() {

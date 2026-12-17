@@ -822,6 +822,42 @@ app.post('/api/products', requireAdmin, async (req, res) => {
     await recordAudit('product_saved', req, { barcode: product.barcode });
     res.json({ success: true });
 });
+app.put('/api/products/:barcode', requireAdmin, async (req, res) => {
+    const products = await readJson('products.json');
+    const index = products.findIndex(product => product.barcode === req.params.barcode);
+    if (index === -1) return res.status(404).json({ success: false, message: 'Nie znaleziono produktu.' });
+    const current = products[index];
+    const settings = await readJson('settings.json');
+    const body = req.body || {};
+    const price = Number(body.price ?? current.price);
+    const vatRate = Number(body.vatRate ?? current.vatRate ?? configuredDefaultVat(settings));
+    if (!Number.isFinite(price) || price < 0) return res.status(400).json({ success: false, message: 'Podaj poprawną cenę.' });
+    if (![0, 5, 8, 23].includes(vatRate)) return res.status(400).json({ success: false, message: 'Wybierz stawkę VAT: 23%, 8%, 5% lub 0%.' });
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : current.name;
+    if (name.length > 120) return res.status(400).json({ success: false, message: 'Nazwa produktu jest za długa.' });
+    const category = typeof body.category === 'string' && body.category.trim() ? body.category.trim() : current.category;
+    if (category.length > 60) return res.status(400).json({ success: false, message: 'Nazwa kategorii jest za długa.' });
+    const unit = typeof body.unit === 'string' && body.unit.trim() ? body.unit.trim() : (current.unit || 'szt.');
+    const minimumAge = body.minimumAge === '' || body.minimumAge === undefined || body.minimumAge === null
+        ? null
+        : Number(body.minimumAge);
+    if (minimumAge !== null && (!Number.isInteger(minimumAge) || minimumAge < 18 || minimumAge > 99)) {
+        return res.status(400).json({ success: false, message: 'Nieprawidłowe ograniczenie wieku.' });
+    }
+    products[index] = {
+        ...current,
+        name,
+        price,
+        vatRate,
+        category,
+        unit,
+        minimumAge,
+        weight: body.weight === undefined ? current.weight : Boolean(body.weight)
+    };
+    await writeJson('products.json', products);
+    await recordAudit('product_updated', req, { barcode: req.params.barcode });
+    res.json({ success: true, product: products[index] });
+});
 app.delete('/api/products/:barcode', requireAdmin, async (req, res) => {
     let products = await readJson('products.json');
     await writeJson('products.json', products.filter(p => p.barcode !== req.params.barcode));
@@ -856,23 +892,56 @@ app.post('/api/promotions', requireAdmin, async (req, res) => {
     await writeJson('promotions.json', promos);
     res.json({ success: true });
 });
+app.put('/api/promotions/:barcode', requireAdmin, async (req, res) => {
+    const promos = await readJson('promotions.json');
+    const index = promos.findIndex(promo => promo.barcode === req.params.barcode);
+    if (index === -1) return res.status(404).json({ success: false, message: 'Nie znaleziono promocji.' });
+    const body = req.body || {};
+    const newPrice = Number(body.newPrice ?? promos[index].newPrice);
+    if (!Number.isFinite(newPrice) || newPrice < 0) return res.status(400).json({ success: false, message: 'Podaj poprawną cenę promocyjną.' });
+    promos[index] = {
+        ...promos[index],
+        newPrice,
+        cardOnly: body.cardOnly === undefined ? Boolean(promos[index].cardOnly) : Boolean(body.cardOnly)
+    };
+    await writeJson('promotions.json', promos);
+    await recordAudit('promotion_updated', req, { barcode: req.params.barcode });
+    res.json({ success: true, promotion: promos[index] });
+});
 app.delete('/api/promotions/:barcode', requireAdmin, async (req, res) => {
     let promos = await readJson('promotions.json');
     await writeJson('promotions.json', promos.filter(p => p.barcode !== req.params.barcode));
     res.json({ success: true });
 });
-app.get('/api/loyalty-cards', async (req, res) => res.json(await readJson('loyaltyCards.json')));
+function normalizeLoyaltyCards(cards) {
+    if (!Array.isArray(cards)) return [];
+    return cards.map(card => typeof card === 'string' ? { code: card, label: '' } : { code: String(card.code || ''), label: String(card.label || '') });
+}
+app.get('/api/loyalty-cards', async (req, res) => res.json(normalizeLoyaltyCards(await readJson('loyaltyCards.json'))));
 app.post('/api/loyalty-cards', requireAdmin, async (req, res) => {
-    let cards = await readJson('loyaltyCards.json');
+    const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
     const barcode = req.body?.barcode;
     if (typeof barcode !== 'string' || !/^[A-Za-z0-9._-]{1,32}$/.test(barcode)) return res.status(400).json({ success: false, message: 'Nieprawidłowy kod karty.' });
-    if (!cards.includes(barcode)) cards.push(barcode);
+    const label = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 60) : '';
+    const index = cards.findIndex(card => card.code === barcode);
+    if (index > -1) cards[index] = { code: barcode, label }; else cards.push({ code: barcode, label });
     await writeJson('loyaltyCards.json', cards);
     res.json({ success: true });
 });
+app.put('/api/loyalty-cards/:barcode', requireAdmin, async (req, res) => {
+    const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
+    const index = cards.findIndex(card => card.code === req.params.barcode);
+    if (index === -1) return res.status(404).json({ success: false, message: 'Nie znaleziono karty.' });
+    cards[index] = {
+        code: cards[index].code,
+        label: typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 60) : cards[index].label
+    };
+    await writeJson('loyaltyCards.json', cards);
+    res.json({ success: true, card: cards[index] });
+});
 app.delete('/api/loyalty-cards/:barcode', requireAdmin, async (req, res) => {
-    let cards = await readJson('loyaltyCards.json');
-    await writeJson('loyaltyCards.json', cards.filter(c => c !== req.params.barcode));
+    const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
+    await writeJson('loyaltyCards.json', cards.filter(card => card.code !== req.params.barcode));
     res.json({ success: true });
 });
 
@@ -937,7 +1006,7 @@ app.delete('/api/employees/:id', requireAdmin, async (req, res) => {
 // --- SCANNING ---
 app.get('/api/scan/:barcode', async (req, res) => {
     const [prods, promos, cards, settings] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('loyaltyCards.json'), readJson('settings.json')]);
-    if (cards.includes(req.params.barcode)) return res.json({ success: true, isLoyaltyCard: true, message: 'Moja Karta Klienta' });
+    if (normalizeLoyaltyCards(cards).some(card => card.code === req.params.barcode)) return res.json({ success: true, isLoyaltyCard: true, message: 'Moja Karta Klienta' });
     const p = prods.find(x => x.barcode === req.params.barcode);
     if (p) {
         p.vatRate = DEFAULT_VAT_RATES.includes(Number(p.vatRate)) ? Number(p.vatRate) : configuredDefaultVat(settings);
@@ -951,7 +1020,9 @@ app.get('/api/scan/:barcode', async (req, res) => {
 async function calculateTransactionQuote(items, loyaltyCardCode) {
     if (!Array.isArray(items) || items.length === 0) throw new Error('Koszyk jest pusty.');
     const [products, promotions, cards, settings] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('loyaltyCards.json'), readJson('settings.json')]);
-    const hasLoyaltyCard = typeof loyaltyCardCode === 'string' && cards.includes(loyaltyCardCode);
+    // Karty mogą być zapisane jako kody (format legacy) albo obiekty {code,label} (HUB-336).
+    const hasLoyaltyCard = typeof loyaltyCardCode === 'string'
+        && normalizeLoyaltyCards(cards).some(card => card.code === loyaltyCardCode);
     const defaultVat = configuredDefaultVat(settings);
     let totalCents = 0;
     let regularTotalCents = 0;
