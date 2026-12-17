@@ -134,6 +134,13 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(!/ingenico|verifone|paypass|amex|visa|mastercard/i.test(terminalModule), 'terminal emulator stays neutral — no operator brands');
     assert.ok(posScript.includes('terminalEmulator.authorize'), 'POS asks the terminal emulator before committing the transaction');
     assert.ok(adminMarkupNetwork.includes('settingPaymentTerminalEmulator'), 'admin panel includes the terminal emulator switch');
+
+    // HUB-343: klawiatura ekranowa dla pól dotykowych (NIP, PIN pracownika, PIN systemowy).
+    assert.equal((await request('/on-screen-keyboard.js')).status, 200, 'on-screen keyboard module is served');
+    const keyboardModule = await (await request('/on-screen-keyboard.js')).text();
+    for (const feature of ['onScreenKeyboard', 'oskNumpad', 'oskOk', 'oskCancel']) assert.ok(keyboardModule.includes(feature), `keyboard module includes ${feature}`);
+    for (const feature of ['openBuyerNipKeyboard', 'openAgeCheckKeyboard', 'openSystemControlKeyboard']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
+    assert.ok(!posScript.includes('prompt('), 'POS no longer relies on the browser prompt() for PIN entry');
     assert.equal((await json('/api/auth/me', { cookie: admin.cookie })).data.authenticated, true);
 
     const changed = await json('/api/auth/change-pin', {

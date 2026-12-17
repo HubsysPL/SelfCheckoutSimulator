@@ -608,6 +608,56 @@ async function showCategory(category) {
 
 // --- Modals ---
 
+// --- Klawiatura ekranowa (HUB-343) ---
+function openBuyerNipKeyboard() {
+    if (!window.onScreenKeyboard) return;
+    window.onScreenKeyboard.open({
+        target: 'buyerNipInput',
+        title: 'NIP nabywcy (10 cyfr)',
+        digitsOnly: true,
+        maxLength: 10,
+        onChange: value => { buyerNipDraft = value; },
+        onSubmit: value => {
+            buyerNipDraft = value;
+            if (value && !isValidPolishNip(value)) showAlert('Sprawdź numer NIP (wymagane 10 cyfr)', 'error');
+        }
+    });
+}
+
+function openAgeCheckKeyboard() {
+    if (!window.onScreenKeyboard) return;
+    window.onScreenKeyboard.open({
+        target: 'ageCheckPin',
+        title: 'PIN pracownika',
+        digitsOnly: true,
+        maxLength: 8,
+        onSubmit: value => {
+            const pinInput = document.getElementById('ageCheckPin');
+            if (pinInput) pinInput.value = value;
+        }
+    });
+}
+
+function openSystemControlKeyboard() {
+    if (!window.onScreenKeyboard) return;
+    const holder = document.createElement('input');
+    holder.type = 'password';
+    holder.id = 'systemControlPin';
+    holder.style.display = 'none';
+    document.body.appendChild(holder);
+    window.onScreenKeyboard.open({
+        target: holder,
+        title: 'System Kontrolny — PIN autoryzacyjny',
+        digitsOnly: true,
+        maxLength: 8,
+        onSubmit: value => {
+            holder.remove();
+            if (value) verifyExitPin(value);
+        },
+        onCancel: () => holder.remove()
+    });
+}
+
 function showWeightModal(product) {
     document.getElementById('weightProductName').textContent = product.name;
     document.getElementById('weightInput').value = '';
@@ -688,7 +738,7 @@ async function showPaymentModal() {
             <div class="total-amount" style="margin: 10px 0 30px 0; font-size: 3rem; color: #28a745; font-weight: 800;">${total.toFixed(2)} zł</div>
 
             <label style="display:block;text-align:left;margin:0 0 8px"><input type="checkbox" id="buyerNipEnabled" onchange="toggleBuyerNip()"> Dodaj NIP nabywcy</label>
-            <input id="buyerNipInput" type="text" inputmode="numeric" maxlength="10" placeholder="10 cyfr NIP" oninput="buyerNipDraft=this.value" style="display:none;width:100%;padding:12px;margin-bottom:16px;border:1px solid #ccc;border-radius:8px">
+            <input id="buyerNipInput" type="text" inputmode="numeric" maxlength="10" placeholder="10 cyfr NIP" oninput="buyerNipDraft=this.value" onfocus="openBuyerNipKeyboard()" readonly style="display:none;width:100%;padding:16px;margin-bottom:16px;border:2px solid #d5d9de;border-radius:14px;font-size:1.3rem;font-weight:700;letter-spacing:0.12em;text-align:center;background:#f6f7f9">
             
             <div class="payment-methods">
                 <button class="payment-btn cash" onclick="processPayment('GOTÓWKA')">
@@ -716,7 +766,7 @@ function showAgeVerification(item) {
             <p>Pracownik sklepu: sprawdź wiek klienta i wpisz własny PIN.</p>
             <div style="font-size:1.2rem;font-weight:bold;margin:20px 0">${escapeHtml(item.name)}</div>
             <label for="ageCheckPin">PIN pracownika</label>
-            <input id="ageCheckPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" style="width:100%;padding:14px;font-size:1.4rem;text-align:center;letter-spacing:8px">
+            <input id="ageCheckPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" onfocus="openAgeCheckKeyboard()" readonly placeholder="Dotknij, aby wpisać PIN" style="width:100%;padding:16px;font-size:1.4rem;text-align:center;letter-spacing:8px">
             <div id="ageCheckError" style="color:#dc3545;margin-top:8px"></div>
             <button class="modal-btn confirm" onclick="confirmAgeCheck('${item.barcode}')" style="width:100%;margin-top:16px">Potwierdź wiek</button>
             <button class="modal-btn cancel" onclick="closePaymentModal()" style="width:100%;margin-top:8px">Anuluj płatność</button>
@@ -987,8 +1037,7 @@ function handleLogoClick() {
     logoClickCount++;
     if (logoClickCount >= 5) {
         logoClickCount = 0;
-        const pin = prompt("🔐 System Kontrolny\nPodaj PIN autoryzacyjny:");
-        if (pin) verifyExitPin(pin);
+        openSystemControlKeyboard();
     }
     setTimeout(() => { logoClickCount = 0; }, 3000);
 }
