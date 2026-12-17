@@ -403,6 +403,42 @@ body {
     cursor: pointer;
 }
 .numpad-btn:hover { background: #eee; }
+.numpad-btn:active { background: #ddd; transform: scale(0.97); }
+
+/* Pole odczytu ilości / wagi (HUB-342) */
+.weight-input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 12px 0 4px;
+    padding: 18px 20px;
+    border: 2px solid #d5d9de;
+    border-radius: 14px;
+    background: #f6f7f9;
+    color: #1b1f24;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 2.6rem;
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+    letter-spacing: 0.02em;
+    min-height: 76px;
+}
+.weight-input:focus {
+    outline: none;
+    border-color: #2f7d32;
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(47, 125, 50, 0.12);
+}
+.weight-input::placeholder { color: #b6bcc4; font-weight: 600; }
+.weight-unit {
+    margin: 6px 0 0;
+    color: #6b7280;
+    font-size: 1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
 
 /* Alert */
 .alert {

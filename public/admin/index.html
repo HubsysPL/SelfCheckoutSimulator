@@ -203,6 +203,23 @@
                                 </div>
                             </form>
                         </div>
+                        <div class="card p-4 mb-3" id="networkCard">
+                            <h3>Adresy serwera w sieci</h3>
+                            <p class="small text-muted">Te adresy wpisujesz na kasie (SERVER_URL). Panel admina jest dostępny pod adresem z sufiksem <code>/admin</code>, a ekran kasy pod <code>/pos</code>.</p>
+                            <div id="networkAddresses" class="small text-muted">Sprawdzam adresy serwera…</div>
+                            <div id="networkNotices" class="mt-2"></div>
+                        </div>
+                        <div class="card p-4 mb-3" id="posSetupCard">
+                            <h3>Dodawanie kolejnych kas</h3>
+                            <p class="small text-muted">Każda kasa to osobna instancja aplikacji połączona z serwerem sklepu. Każda potrzebuje własnego, niepowtarzalnego ID POS.</p>
+                            <p class="small mb-1"><strong>Windows PowerShell</strong></p>
+                            <pre class="small bg-light p-2 mb-2"><code id="posSetupWindows">$env:SERVER_URL = "http://ADRES_SERWERA:3000"
+$env:POS_ID = "POS-02"
+npm start</code></pre>
+                            <p class="small mb-1"><strong>Linux</strong></p>
+                            <pre class="small bg-light p-2 mb-2"><code id="posSetupLinux">SERVER_URL=http://ADRES_SERWERA:3000 POS_ID=POS-02 ./SelfCheckoutSimulator</code></pre>
+                            <p class="small text-muted mb-0">Użyj innego ID dla kolejnych urządzeń (POS-03, POS-04…). W sieciowym trybie pracy podłącz każdą kasę do serwera przez zaufany VPN. Adres serwera i ID ustawia się przy uruchamianiu kasy; ten panel pokazuje zgłoszone urządzenia.</p>
+                        </div>
                     </div>
                     <div class="col-md-4">
                         <div class="card p-4 mb-3">
@@ -213,15 +230,6 @@
                             </div>
                             <input type="file" class="form-control mb-2" id="logoUploadInput">
                             <button type="button" class="btn btn-primary w-100" onclick="uploadLogo()">Zmień Logo</button>
-                        </div>
-                        <div class="card p-4 mb-3">
-                            <h5>Dodawanie kolejnych kas</h5>
-                            <p class="small text-muted">Każda kasa to osobna instancja aplikacji połączona z serwerem sklepu. Każda potrzebuje własnego, niepowtarzalnego ID POS.</p>
-                            <p class="small mb-1"><strong>Windows PowerShell</strong></p>
-                            <pre class="small bg-light p-2 mb-2"><code>$env:SERVER_URL = "http://ADRES_SERWERA:3000"<br>$env:POS_ID = "POS-02"<br>npm start</code></pre>
-                            <p class="small mb-1"><strong>Linux</strong></p>
-                            <pre class="small bg-light p-2 mb-2"><code>SERVER_URL=http://ADRES_SERWERA:3000 POS_ID=POS-02 ./SelfCheckoutSimulator</code></pre>
-                            <p class="small text-muted mb-0">Użyj innego ID dla kolejnych urządzeń (POS-03, POS-04…). W sieciowym trybie pracy podłącz każdą kasę do serwera przez zaufany VPN. Adres serwera i ID ustawia się przy uruchamianiu kasy; ten panel pokazuje zgłoszone urządzenia.</p>
                         </div>
                         <div class="card p-4 border-danger">
                             <h5 class="text-danger">Strefa Niebezpieczna</h5>
@@ -448,7 +456,7 @@
             grid.innerHTML += `<button class="btn btn-success p-3" onclick="submitLogin()">OK</button>`;
         }
 
-        function pressPin(n) { if(currentPin.length < 4) currentPin += n; updatePinDisplay(); }
+        function pressPin(n) { if(currentPin.length < 8) currentPin += n; updatePinDisplay(); }
         function clearPin() { currentPin = ""; updatePinDisplay(); }
         function updatePinDisplay() { document.getElementById('pinDisplay').textContent = "*".repeat(currentPin.length) || "----"; }
 
@@ -492,6 +500,7 @@
                 loadLoyaltyCards();
                 loadVoiceMessages();
                 loadBanners();
+                loadNetworkAddresses();
             }
             checkSystemStatus();
             loadServerUpdateStatus();
@@ -985,6 +994,51 @@
                     document.getElementById('settingCurrency').value = data.currency || "zł";
                     document.getElementById('settingDefaultVat').value = data.defaultVat ?? 23;
                     document.getElementById('currentLogoPreview').src = (data.logoPath || '/assets/self-checkout.svg') + '?t=' + Date.now();
+                }
+
+                // Adresy serwera w sieci LAN (HUB-345) + podstawienie ich w komendach kas (HUB-337).
+                function pickServerUrl(network) {
+                    if (network.serverUrl) return network.serverUrl;
+                    if (network.lanUrls && network.lanUrls.length) return network.lanUrls[0].serverUrl;
+                    return null;
+                }
+
+                async function loadNetworkAddresses() {
+                    const container = document.getElementById('networkAddresses');
+                    const notices = document.getElementById('networkNotices');
+                    if (!container) return;
+                    try {
+                        const res = await fetch(`${API_URL}/system/network`);
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                        const network = await res.json();
+                        const serverUrl = pickServerUrl(network);
+                        const rows = (network.lanUrls || []).map(item => `
+                            <tr>
+                                <td><code>${item.address}</code><span class="text-muted"> (${item.interface})</span></td>
+                                <td><code>${item.serverUrl}</code></td>
+                                <td><code>${item.adminUrl}</code></td>
+                                <td><code>${item.posUrl}</code></td>
+                            </tr>`).join('');
+                        container.innerHTML = rows ? `
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-2">
+                                    <thead><tr><th>Adres serwera</th><th>Serwer</th><th>Panel admina</th><th>Kasa (POS)</th></tr></thead>
+                                    <tbody>${rows}</tbody>
+                                </table>
+                            </div>` : '<span class="text-muted">Brak adresów sieciowych.</span>';
+
+                        if (serverUrl) {
+                            const windowsEl = document.getElementById('posSetupWindows');
+                            const linuxEl = document.getElementById('posSetupLinux');
+                            if (windowsEl) windowsEl.textContent = `$env:SERVER_URL = "${serverUrl}"\n$env:POS_ID = "POS-02"\nnpm start`;
+                            if (linuxEl) linuxEl.textContent = `SERVER_URL=${serverUrl} POS_ID=POS-02 ./SelfCheckoutSimulator`;
+                            notices.innerHTML = `<span class="badge bg-success">Komendy dla kas uzupełnione o adres ${serverUrl}</span>`;
+                        } else {
+                            notices.innerHTML = '<div class="alert alert-warning mb-0 py-2 small">Serwer nasłuchuje tylko na localhost. Uruchom go z <code>APP_HOST=0.0.0.0</code>, aby kasy w sieci mogły się połączyć.</div>';
+                        }
+                    } catch (error) {
+                        container.innerHTML = `<span class="text-danger">Nie udało się pobrać adresów serwera (${escapeHtml(String(error.message || error))}).</span>`;
+                    }
                 }
         
                 async function saveSettings() {

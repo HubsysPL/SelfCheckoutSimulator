@@ -69,6 +69,13 @@ test('release smoke: core server features and authorization', async () => {
     for (const feature of ['minimumAge', 'buyerNip', 'activeSaleId', 'reportManagedUpdate', 'item.unit || (item.weight ? \'kg\' : \'szt.\')']) assert.ok(posScript.includes(feature), `POS behavior includes ${feature}`);
     for (const feature of ['/transaction/quote', 'finalLineTotal', 'Numer karty', 'Zaoszczędzono', 'receiptCode', 'receipt-row', 'receipt-group', 'Sprzedaż opodatkowana', 'Suma PTU', 'Suma PLN', 'Kod demonstracyjny']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
     for (const feature of ['receipt-thead', 'receiptSummary', 'receiptPayment', 'receiptNumber']) assert.ok(posMarkup.includes(feature), `receipt markup includes ${feature}`);
+
+    // HUB-341: pusty koszyk musi czyścić "Twoje oszczędności" poprzedniego klienta,
+    // bo updateDisplay() ma wczesny return dla pustego koszyka.
+    const updateDisplaySrc = posScript.slice(posScript.indexOf('function updateDisplay()'), posScript.indexOf('// --- Scanning ---'));
+    const emptyCartBranch = updateDisplaySrc.slice(updateDisplaySrc.indexOf('if (cart.length === 0)'));
+    assert.ok(emptyCartBranch.includes('savingsEl.style.display = \'none\''), 'empty cart hides the savings banner of the previous customer');
+    assert.ok(updateDisplaySrc.includes('const savingsEl = document.getElementById(\'savingsAmount\')'), 'savings element is resolved once, before the early return');
     assert.equal((await request('/api/system/status')).headers.get('x-frame-options'), 'DENY');
 
     const blockedWrite = await json('/api/products', { method: 'POST', body: { barcode: 'X', name: 'No', price: 1, category: 'x' } });
@@ -80,6 +87,19 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal(admin.response.status, 200);
     assert.equal(admin.data.employee.role, 'admin');
     assert.ok(admin.cookie);
+
+    // HUB-345: panel admina pokazuje adresy serwera w sieci (adres, panel admina, kasa).
+    const networkRes = await json('/api/system/network', { cookie: admin.cookie });
+    assert.equal(networkRes.response.status, 200, 'admin can read the network addresses');
+    assert.equal(networkRes.data.port, Number(process.env.APP_PORT || 3000));
+    assert.ok(Array.isArray(networkRes.data.lanUrls), 'network endpoint lists LAN urls');
+    for (const entry of networkRes.data.lanUrls) {
+        assert.ok(entry.serverUrl.startsWith('http://'), 'server url is http');
+        assert.ok(entry.adminUrl.endsWith('/admin'), 'admin url points to /admin');
+        assert.ok(entry.posUrl.endsWith('/pos'), 'pos url points to /pos');
+    }
+    const adminMarkupNetwork = await (await request('/admin')).text();
+    for (const feature of ['networkCard', 'networkAddresses', 'posSetupWindows', 'posSetupLinux']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
     assert.equal((await json('/api/auth/me', { cookie: admin.cookie })).data.authenticated, true);
 
     const changed = await json('/api/auth/change-pin', {

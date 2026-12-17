@@ -366,6 +366,49 @@ app.get('/api/system/status', (req, res) => {
     res.json({ version: VERSION, storeId: STORE_ID, maintenance: isMaintenance, uptime: process.uptime() });
 });
 
+// Adresy serwera w sieci LAN — panel admina pokazuje je kasom (HUB-345).
+app.get('/api/system/network', requireManager, (req, res) => {
+    const os = require('node:os');
+    const addresses = [];
+    const interfaces = os.networkInterfaces();
+    for (const [name, entries] of Object.entries(interfaces)) {
+        for (const entry of entries || []) {
+            if (entry.family !== 'IPv4' || entry.internal) continue;
+            if (addresses.some(item => item.address === entry.address)) continue;
+            addresses.push({ address: entry.address, interface: name });
+        }
+    }
+    const publicHost = HOST && !['127.0.0.1', '::1', 'localhost'].includes(HOST) ? HOST : null;
+    const wildcard = publicHost === '0.0.0.0' || publicHost === '::';
+    const buildUrl = host => `http://${host}:${PORT}`;
+    // 0.0.0.0 to adres-wildcard, nie nadaje się do wpisania na kasie — wtedy podajemy realny IP.
+    const reachableHost = wildcard ? (addresses[0]?.address || null) : publicHost;
+    // Kolejność: adresy LAN (RFC1918) → VPN (100.64/10) → pozostałe.
+    const rank = address => {
+        if (/^192\.168\./.test(address) || /^10\./.test(address) || /^172\.(1[6-9]|2\d|3[01])\./.test(address)) return 0;
+        if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(address)) return 1;
+        return 2;
+    };
+    addresses.sort((a, b) => rank(a.address) - rank(b.address) || a.address.localeCompare(b.address));
+    res.json({
+        port: PORT,
+        bindHost: HOST,
+        publicHost,
+        wildcard,
+        addresses,
+        serverUrl: reachableHost ? buildUrl(reachableHost) : null,
+        adminUrl: reachableHost ? `${buildUrl(reachableHost)}/admin` : null,
+        posUrl: reachableHost ? `${buildUrl(reachableHost)}/pos` : null,
+        lanUrls: addresses.map(item => ({
+            address: item.address,
+            interface: item.interface,
+            serverUrl: buildUrl(item.address),
+            adminUrl: `${buildUrl(item.address)}/admin`,
+            posUrl: `${buildUrl(item.address)}/pos`
+        }))
+    });
+});
+
 app.get('/api/system/update-check', async (req, res) => {
     try {
         const response = await fetch('https://api.github.com/repos/HubsysPL/SelfCheckoutSimulator/releases/latest', {

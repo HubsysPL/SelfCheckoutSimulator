@@ -135,7 +135,7 @@
             <h3>Wprowadź wagę produktu</h3>
             <div id="weightProductName" style="color: #666; margin: 10px 0;"></div>
             <input type="text" class="weight-input" id="weightInput" placeholder="0.00" readonly>
-            <div style="margin: 10px 0; color: #666;">kg</div>
+            <div class="weight-unit">kg</div>
             <div class="numpad">
                 <button class="numpad-btn" onclick="appendToWeight('1')">1</button>
                 <button class="numpad-btn" onclick="appendToWeight('2')">2</button>
@@ -162,6 +162,7 @@
             <h3>Wprowadź ilość produktu</h3>
             <div id="quantityProductName" style="color: #666; margin: 10px 0;"></div>
             <input type="text" class="weight-input" id="quantityInput" placeholder="1" readonly>
+            <div class="weight-unit" id="quantityUnit">szt.</div>
             <div class="numpad">
                 <button class="numpad-btn" onclick="appendToQuantity('1')">1</button>
                 <button class="numpad-btn" onclick="appendToQuantity('2')">2</button>

@@ -356,6 +356,7 @@ function updateDisplay() {
     const itemsCount = document.getElementById('itemsCount');
     const loyaltyStatus = document.getElementById('loyaltyStatus');
     const loyaltyText = document.getElementById('loyaltyText');
+    const savingsEl = document.getElementById('savingsAmount');
 
     if (cart.hasLoyaltyCard) {
         loyaltyStatus.classList.add('active');
@@ -369,6 +370,11 @@ function updateDisplay() {
         cartList.innerHTML = '<div class="empty-cart"><div class="empty-cart-icon" style="font-size: 3rem; color: #ccc; margin-top: 50px;">🛍️</div><div style="color: #999; margin-top: 10px;">Koszyk jest pusty</div></div>';
         totalAmount.textContent = '0.00 zł';
         itemsCount.textContent = '0 produktów';
+        // Pusty koszyk = nowy klient: wyczyść oszczędności poprzedniej transakcji (HUB-341).
+        if (savingsEl) {
+            savingsEl.style.display = 'none';
+            savingsEl.textContent = '';
+        }
         return;
     }
 
@@ -413,13 +419,15 @@ function updateDisplay() {
     if (cart.currentQuote) totalSavings = cart.currentQuote.savings || 0;
 
     totalAmount.textContent = `${total.toFixed(2)} zł`;
-    
-    const savingsEl = document.getElementById('savingsAmount');
-    if (totalSavings > 0) {
-        savingsEl.style.display = 'block';
-        savingsEl.textContent = `Twoje oszczędności: ${totalSavings.toFixed(2)} zł`;
-    } else {
-        savingsEl.style.display = 'none';
+
+    if (savingsEl) {
+        if (totalSavings > 0) {
+            savingsEl.style.display = 'block';
+            savingsEl.textContent = `Twoje oszczędności: ${totalSavings.toFixed(2)} zł`;
+        } else {
+            savingsEl.style.display = 'none';
+            savingsEl.textContent = '';
+        }
     }
 
     itemsCount.textContent = `${cart.length} ${cart.length === 1 ? 'produkt' : 'produkty'}`;
@@ -560,6 +568,8 @@ function showQuantityModal(idx) {
     currentQtyIdx = idx;
     document.getElementById('quantityProductName').textContent = cart[idx].name;
     document.getElementById('quantityInput').value = cart[idx].quantity;
+    const unitEl = document.getElementById('quantityUnit');
+    if (unitEl) unitEl.textContent = cart[idx].unit || 'szt.';
     document.getElementById('quantityModal').classList.add('show');
     playVoiceEvent('quantity-required');
 }
