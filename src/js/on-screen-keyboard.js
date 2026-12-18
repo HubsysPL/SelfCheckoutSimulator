@@ -79,6 +79,7 @@
 
     function openKeyboard(config) {
         if (!keyboardContainer) createKeyboard();
+        keyboardInput = keyboardContainer.querySelector('#keyboard-input') || keyboardInput;
         keyboardInput.value = '';
         currentConfig = config || {};
 
