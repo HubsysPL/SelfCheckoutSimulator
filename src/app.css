@@ -285,11 +285,18 @@ body {
     font-weight: 700;
     letter-spacing: .28em;
     min-height: 3rem;
-    margin: 8px 0 4px;
+    margin: 8px 0 2px;
     color: #111827;
     word-break: break-all;
+    font-variant-numeric: tabular-nums;
 }
 .barcode-display.empty { color: #9ca3af; letter-spacing: .12em; }
+.barcode-counter {
+    font-size: .78rem;
+    font-weight: 600;
+    color: #6b7280;
+    margin-bottom: 6px;
+}
 .barcode-hint { font-size: .82rem; color: #6b7280; margin-bottom: 14px; }
 
 .receipt-demo-notice {
@@ -608,21 +615,34 @@ body {
 .terminal-error { background: #e31e24; color: #fff; }
 .terminal-note { margin: 12px 0 0; font-size: .72rem; color: #9ca3af; text-align: center; }
 
-/* Alert */
+/* Alert — spójny z motywem symulatora (HUB-364) */
 .alert {
     position: fixed;
     top: 20px; left: 50%;
     transform: translateX(-50%);
-    padding: 15px 40px;
-    border-radius: 30px;
-    color: white;
-    font-weight: bold;
+    padding: 14px 32px;
+    border-radius: 14px;
+    color: #fff;
+    font-weight: 600;
+    font-size: .98rem;
+    line-height: 1.35;
     z-index: 11000;
     display: none;
+    max-width: min(760px, 88vw);
+    text-align: center;
+    box-shadow: 0 12px 34px rgba(15, 23, 42, .28);
+    border: 1px solid rgba(255, 255, 255, .18);
 }
-.alert.show { display: block; }
-.alert.success { background: #4CAF50; }
-.alert.error { background: #e31e24; }
+.alert.show { display: block; animation: alert-in .22s ease-out; }
+.alert.success { background: #15803d; }
+.alert.error { background: #b91c1c; }
+.alert.info { background: #1d4ed8; }
+.alert.warn { background: #b45309; }
+
+@keyframes alert-in {
+    from { opacity: 0; transform: translate(-50%, -12px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
 
 /* Banery — dostosowane pod układ kasy samoobsługowej */
 .banner-container {
@@ -692,7 +712,9 @@ body {
     border: 2px solid #d1d5db;
     border-radius: 12px;
     box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-    z-index: 1050;
+    /* Klawiatura musi być widoczna PONAD modalami (10000), alertami (11000)
+       i overlay aktualizacji (12000) — inaczej otwiera się pod nimi. */
+    z-index: 13000;
     padding: 16px;
     box-sizing: border-box;
 }

@@ -634,7 +634,8 @@ app.post('/api/system/server-update/start', requireAdmin, async (req, res) => {
     if (!['idle', 'current', 'failed'].includes(serverUpdateStatus.state)) {
         return res.status(409).json({ success: false, message: 'Aktualizacja serwera jest już w toku.' });
     }
-    if (updateCommand?.targets.some(target => !['completed', 'failed', 'not-needed'].includes(target.state))) {
+    expireStaleUpdateTargets();
+    if (updateCommand?.targets.some(target => !POS_UPDATE_FINAL_STATES.includes(target.state))) {
         return res.status(409).json({ success: false, message: 'Zakończ najpierw aktualizację kas POS.' });
     }
     serverUpdateStatus = { state: 'draining', stage: 'Oczekiwanie na zakończenie aktywnych paragonów', progress: 0, startedAt: new Date().toISOString() };
@@ -1633,22 +1634,64 @@ app.get('/api/transactions/:id', requireManager, async (req, res) => {
     res.json({ data: transaction });
 });
 
+// Rollout aktualizacji kas: stan docelowy musi wrócić do jednego ze stanów
+// końcowych. Gdy kasa się zawiesi albo padnie w trakcie aktualizacji, jej
+// stan zostaje w toku i blokada „Aktualizacja jest już w toku” trwa w nieskończoność.
+const POS_UPDATE_FINAL_STATES = ['completed', 'failed', 'not-needed'];
+const POS_UPDATE_TARGET_TIMEOUT_MS = 5 * 60 * 1000;
+
+// Oznacza cele, które nie raportują postępu jako nieudane — pozwala odblokować
+// nowy rollout bez ręcznego restartowania serwera.
+function expireStaleUpdateTargets() {
+    if (!updateCommand) return false;
+    const now = Date.now();
+    let changed = false;
+    for (const target of updateCommand.targets) {
+        if (POS_UPDATE_FINAL_STATES.includes(target.state)) continue;
+        const lastActivity = Date.parse(target.updatedAt || updateCommand.createdAt || '');
+        if (Number.isFinite(lastActivity) && now - lastActivity < POS_UPDATE_TARGET_TIMEOUT_MS) continue;
+        target.state = 'failed';
+        target.stage = 'Brak odpowiedzi kasy — przekroczono limit czasu aktualizacji';
+        target.updatedAt = new Date().toISOString();
+        changed = true;
+    }
+    return changed;
+}
+
 app.get('/api/pos/status', requireManager, (req, res) => {
     const now = Date.now();
+    expireStaleUpdateTargets();
     const terminals = [...posStatuses.values()].map(status => ({ ...status, online: now - Date.parse(status.lastSeen) < 30_000 })).sort((a, b) => a.posId.localeCompare(b.posId));
     res.json({ terminals, update: updateCommand });
 });
 
 app.post('/api/pos/update/start', requireManager, async (req, res) => {
-    if (updateCommand && updateCommand.targets.some(target => !['completed', 'failed', 'not-needed'].includes(target.state))) {
-        return res.status(409).json({ success: false, message: 'Aktualizacja jest już w toku.' });
+    expireStaleUpdateTargets();
+    if (updateCommand && updateCommand.targets.some(target => !POS_UPDATE_FINAL_STATES.includes(target.state))) {
+        return res.status(409).json({ success: false, message: 'Aktualizacja jest już w toku.', update: updateCommand });
     }
     const online = [...posStatuses.values()].filter(status => Date.now() - Date.parse(status.lastSeen) < 30_000).map(status => status.posId);
     const requested = Array.isArray(req.body?.posIds) ? req.body.posIds.filter(id => online.includes(id)) : online;
     if (!requested.length) return res.status(409).json({ success: false, message: 'Nie ma kas online do aktualizacji.' });
-    updateCommand = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), requestedBy: req.employee.id, targets: [...new Set(requested)].map(posId => ({ posId, state: 'queued', stage: 'Oczekuje', progress: 0 })) };
+    updateCommand = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), requestedBy: req.employee.id, targets: [...new Set(requested)].map(posId => ({ posId, state: 'queued', stage: 'Oczekuje', progress: 0, updatedAt: new Date().toISOString() })) };
     await recordAudit('pos_update_started', req, { updateId: updateCommand.id, posIds: requested });
     res.json({ success: true, updateId: updateCommand.id, targets: updateCommand.targets });
+});
+
+// Anulowanie aktywnego rolloutu — odblokowuje kolejną aktualizację.
+app.post('/api/pos/update/cancel', requireManager, async (req, res) => {
+    if (!updateCommand) return res.status(409).json({ success: false, message: 'Nie ma aktywnej aktualizacji.' });
+    let cancelled = 0;
+    for (const target of updateCommand.targets) {
+        if (POS_UPDATE_FINAL_STATES.includes(target.state)) continue;
+        target.state = 'failed';
+        target.stage = 'Anulowano przez administratora';
+        target.updatedAt = new Date().toISOString();
+        cancelled += 1;
+    }
+    if (!cancelled) return res.status(409).json({ success: false, message: 'Aktualizacja jest już zakończona.' });
+    await recordAudit('pos_update_cancelled', req, { updateId: updateCommand.id, cancelled });
+    res.json({ success: true, cancelled, update: updateCommand });
 });
 
 app.post('/api/pos/update/progress', (req, res) => {

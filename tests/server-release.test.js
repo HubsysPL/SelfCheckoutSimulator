@@ -266,6 +266,44 @@ test('release smoke: core server features and authorization', async () => {
     }
     assert.ok(adminMarkupNetwork.includes('lukaszskowronski.pl'), 'admin panel links to the author portfolio');
 
+    // HUB-364: menu boczne z grupowaniem zamiast rzędu zakładek.
+    for (const feature of ['admin-sidebar', 'admin-nav-link', 'admin-nav-group', 'admin-shell', 'syncSidebarActive']) {
+        assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+    }
+    for (const group of ['Sklep', 'Kasowniki', 'Komunikacja', 'Konfiguracja', 'Administracja']) {
+        assert.ok(adminMarkupNetwork.includes(group), `admin menu groups ${group}`);
+    }
+    // Klawiatura ekranowa musi być nad modalami, alertami i overlayem aktualizacji.
+    const posAppCss = await (await request('/src/app.css')).text();
+    const oskBlock = posAppCss.slice(appCss.indexOf('.osk-modal {'), appCss.indexOf('.osk-header'));
+    const oskZIndex = Number((oskBlock.match(/z-index:\s*(\d+)/) || [])[1]);
+    assert.ok(oskZIndex > 12000, `on-screen keyboard is above modals and overlays (z-index ${oskZIndex})`);
+    // Alerty w motywie symulatora — muszą mieć wariant info.
+    for (const variant of ['.alert.success', '.alert.error', '.alert.info', '.alert.warn']) {
+        assert.ok(posAppCss.includes(variant), `alert style ${variant} is defined`);
+    }
+
+    // HUB-365: blokada aktualizacji po nieudanej aktualizacji kas.
+    assert.ok(posScript.includes('failManagedUpdate'), 'POS script includes failManagedUpdate');
+    for (const flag of ['managedUpdateRunning = false', 'updateRequested = false', 'pendingUpdateCommandId = null']) {
+        assert.ok(posScript.includes(flag), `failed update resets ${flag}`);
+    }
+    assert.ok(adminMarkupNetwork.includes('cancelPosUpdate'), 'admin panel can cancel a running rollout');
+    const cancelRollout = await json('/api/pos/update/cancel', { method: 'POST', cookie: admin.cookie });
+    assert.ok([200, 409].includes(cancelRollout.response.status), 'rollout cancel endpoint responds');
+
+    // HUB-366: diagnostyka dostępu do panelu z innego urządzenia.
+    assert.ok(adminMarkupNetwork.includes('renderNetworkFirewall'), 'admin panel renders firewall diagnostics');
+    assert.ok(adminMarkupNetwork.includes('networkFirewall'), 'admin panel has the firewall diagnostics container');
+    const networkRes2 = await json('/api/system/network', { cookie: admin.cookie });
+    assert.equal(networkRes2.response.status, 200);
+    assert.ok('bindHost' in networkRes2.data, 'network endpoint reports the bind host');
+    assert.ok('wildcard' in networkRes2.data, 'network endpoint reports whether the server listens on all interfaces');
+
+    // HUB-360: kod EAN — limit i licznik cyfr.
+    assert.ok(posScript.includes('BARCODE_MAX_DIGITS = 14'), 'POS accepts EAN-14 length codes');
+    assert.ok(posMarkup.includes('barcodeCounter'), 'EAN modal shows the digit counter');
+
     // HUB-343: klawiatura ekranowa — moduł udostępnia API dla POS.
     assert.equal((await request('/on-screen-keyboard.js')).status, 200, 'on-screen keyboard module is served');
     const keyboardModule = await (await request('/on-screen-keyboard.js')).text();

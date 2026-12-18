@@ -29,7 +29,9 @@
         .admin-header {
             background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 55%, #2563eb 100%);
             color: #fff;
-            padding: 18px 0 22px;
+            /* Header sięga krawędzi okna, a treść zostaje wyrównana z resztą panelu */
+            margin: 0 calc(-.5 * var(--bs-gutter-x, 1.5rem)) 18px;
+            padding: 18px calc(.5 * var(--bs-gutter-x, 1.5rem)) 22px;
             box-shadow: 0 4px 18px rgba(29, 78, 216, .25);
         }
         .admin-header h1 { font-size: 1.35rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
@@ -79,6 +81,80 @@
             box-shadow: 0 -2px 0 var(--scs-primary) inset;
         }
         .admin-tabs .nav-link .tab-icon { font-size: 1rem; line-height: 1; }
+
+        /* --- Menu boczne z grupowaniem stron --- */
+        .admin-shell {
+            display: grid;
+            grid-template-columns: 264px minmax(0, 1fr);
+            gap: 22px;
+            align-items: start;
+        }
+        .admin-sidebar {
+            position: sticky;
+            top: 16px;
+            background: var(--scs-surface);
+            border: 1px solid var(--scs-border);
+            border-radius: var(--scs-radius);
+            box-shadow: var(--scs-shadow);
+            overflow: hidden;
+            max-height: calc(100vh - 32px);
+            overflow-y: auto;
+        }
+        .admin-sidebar-brand {
+            padding: 14px 16px;
+            background: var(--scs-primary-soft);
+            border-bottom: 1px solid var(--scs-border);
+            font-size: .74rem;
+            font-weight: 700;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: var(--scs-primary);
+        }
+        .admin-nav-group { padding: 10px 8px 4px; }
+        .admin-nav-group-title {
+            padding: 6px 10px 4px;
+            font-size: .7rem;
+            font-weight: 700;
+            letter-spacing: .07em;
+            text-transform: uppercase;
+            color: var(--scs-muted);
+        }
+        .admin-nav-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 9px 11px;
+            margin-bottom: 2px;
+            border: 0;
+            border-radius: 9px;
+            background: transparent;
+            color: var(--scs-text);
+            font-size: .9rem;
+            font-weight: 600;
+            text-align: left;
+            cursor: pointer;
+            transition: background .13s ease, color .13s ease;
+        }
+        .admin-nav-link:hover { background: #f1f5fb; }
+        .admin-nav-link.active { background: var(--scs-primary); color: #fff; }
+        .admin-nav-link.active .nav-icon { filter: brightness(1.6); }
+        .admin-nav-link .nav-icon { font-size: 1.05rem; width: 22px; text-align: center; }
+        .admin-nav-link .nav-count {
+            margin-left: auto;
+            font-size: .72rem;
+            font-weight: 700;
+            color: var(--scs-muted);
+            background: #eef2f7;
+            border-radius: 20px;
+            padding: 1px 8px;
+        }
+        .admin-nav-link.active .nav-count { background: rgba(255,255,255,.22); color: #fff; }
+
+        @media (max-width: 992px) {
+            .admin-shell { grid-template-columns: 1fr; }
+            .admin-sidebar { position: static; max-height: none; }
+        }
 
         /* --- Kontener kart --- */
         .tab-content {
@@ -196,19 +272,51 @@
             </div>
         </header>
 
-        <div class="admin-tabs-wrap">
-            <ul class="nav nav-tabs admin-tabs" id="adminTabs" role="tablist">
-                <li class="nav-item" data-role-admin><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#products"><span class="tab-icon">📦</span>Produkty</button></li>
-                <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#promotions"><span class="tab-icon">🏷️</span>Promocje</button></li>
-                <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#banners"><span class="tab-icon">🖼️</span>Banery</button></li>
-                <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cards"><span class="tab-icon">💳</span>Karty</button></li>
-                <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#voiceMessages"><span class="tab-icon">🔊</span>Komunikaty głosowe</button></li>
-                <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#announcements"><span class="tab-icon">📢</span>Nagłośnienia</button></li>
-                <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#plugins"><span class="tab-icon">🧩</span>Wtyczki</button></li>
-                <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees"><span class="tab-icon">👥</span>Pracownicy</button></li>
-                <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings"><span class="tab-icon">⚙️</span>Ustawienia</button></li>
-                <li class="nav-item" data-role-manager><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transactions"><span class="tab-icon">🧾</span>Transakcje</button></li>
-                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#system"><span class="tab-icon">🖥️</span>System</button></li>
+        <div class="admin-shell">
+            <!-- Menu boczne z grupowaniem stron (HUB-364) -->
+            <nav class="admin-sidebar" aria-label="Nawigacja panelu administracyjnego">
+                <div class="admin-sidebar-brand">Nawigacja</div>
+                <div class="admin-nav-group">
+                    <div class="admin-nav-group-title">Sklep</div>
+                    <button class="admin-nav-link active" data-role-admin data-bs-toggle="tab" data-bs-target="#products"><span class="nav-icon">📦</span>Produkty</button>
+                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#promotions"><span class="nav-icon">🏷️</span>Promocje</button>
+                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#cards"><span class="nav-icon">💳</span>Karty lojalnościowe</button>
+                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#banners"><span class="nav-icon">🖼️</span>Jednostki reklamowe</button>
+                </div>
+                <div class="admin-nav-group">
+                    <div class="admin-nav-group-title">Kasowniki</div>
+                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#employees"><span class="nav-icon">👥</span>Pracownicy</button>
+                    <button class="admin-nav-link" data-role-manager data-bs-toggle="tab" data-bs-target="#transactions"><span class="nav-icon">🧾</span>Transakcje</button>
+                </div>
+                <div class="admin-nav-group">
+                    <div class="admin-nav-group-title">Komunikacja</div>
+                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#voiceMessages"><span class="nav-icon">🔊</span>Komunikaty głosowe</button>
+                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#announcements"><span class="nav-icon">📢</span>Nagłośnienia</button>
+                </div>
+                <div class="admin-nav-group">
+                    <div class="admin-nav-group-title">Konfiguracja</div>
+                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#plugins"><span class="nav-icon">🧩</span>Wtyczki</button>
+                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#settings"><span class="nav-icon">⚙️</span>Ustawienia</button>
+                </div>
+                <div class="admin-nav-group">
+                    <div class="admin-nav-group-title">Administracja</div>
+                    <button class="admin-nav-link" data-bs-toggle="tab" data-bs-target="#system"><span class="nav-icon">🖥️</span>System</button>
+                </div>
+            </nav>
+
+            <div class="admin-content">
+        <ul class="nav nav-tabs admin-tabs d-none" id="adminTabs" role="tablist">
+            <li class="nav-item" data-role-admin><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#products">Produkty</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#promotions">Promocje</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#banners">Banery</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cards">Karty</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#voiceMessages">Komunikaty głosowe</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees">Pracownicy</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
+            <li class="nav-item" data-role-manager><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transactions">Transakcje</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#announcements">Nagłośnienia</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#plugins">Wtyczki</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#system">System</button></li>
             </ul>
         </div>
 
@@ -410,6 +518,7 @@
                             <p class="small text-muted">Te adresy wpisujesz na kasie (SERVER_URL). Panel admina jest dostępny pod adresem z sufiksem <code>/admin</code>, a ekran kasy pod <code>/pos</code>.</p>
                             <div id="networkAddresses" class="small text-muted">Sprawdzam adresy serwera…</div>
                             <div id="networkNotices" class="mt-2"></div>
+                            <div id="networkFirewall" class="mt-3"></div>
                         </div>
                         <div class="card p-4 mb-3" id="posSetupCard">
                             <h3>Dodawanie kolejnych kas</h3>
@@ -595,6 +704,8 @@ npm start</code></pre>
                             <div class="card-body">
                                 <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Kasa</th><th>Wersja</th><th>Stan / etap</th><th>Postęp</th><th>Kontakt</th></tr></thead><tbody id="posStatusesTableBody"><tr><td colspan="5" class="text-muted">Brak danych</td></tr></tbody></table></div>
                                 <button data-role-admin class="btn btn-warning w-100" onclick="startPosUpdate()">Aktualizuj kasy online</button>
+                                <button data-role-admin class="btn btn-outline-secondary w-100 mt-2" onclick="cancelPosUpdate()">Anuluj trwającą aktualizację</button>
+                                <small class="text-muted d-block mt-1">Kasa, która przestała raportować postęp, jest oznaczana jako nieudana po 5 minutach — nowa aktualizacja wtedy nie jest blokowana.</small>
                             </div>
                         </div>
                         <div class="card mb-3" data-role-manager>
@@ -669,6 +780,8 @@ npm start</code></pre>
             </div>
             <div>Symulator nie łączy się z żadnym operatorem płatniczym ani urządzeniem fiskalnym.</div>
         </footer>
+            </div>
+        </div>
     </div>
 
     <!-- Modal Produktu -->
@@ -899,6 +1012,22 @@ npm start</code></pre>
             if (role === 'manager') bootstrap.Tab.getOrCreateInstance(document.querySelector('[data-bs-target="#system"]')).show();
         }
 
+        // Menu boczne: podświetlenie aktywnej pozycji (HUB-364).
+        function syncSidebarActive(target) {
+            document.querySelectorAll('.admin-nav-link').forEach(link => {
+                link.classList.toggle('active', link.dataset.bsTarget === target);
+            });
+        }
+
+        document.querySelectorAll('.admin-nav-link').forEach(link => {
+            link.addEventListener('shown.bs.tab', () => syncSidebarActive(link.dataset.bsTarget));
+            link.addEventListener('click', () => syncSidebarActive(link.dataset.bsTarget));
+        });
+        document.getElementById('adminTabs')?.addEventListener('shown.bs.tab', event => {
+            syncSidebarActive(event.target.getAttribute('data-bs-target'));
+        });
+        syncSidebarActive('#products');
+
         async function checkSystemStatus() {
             const res = await fetch(`${API_URL}/system/status`);
             const data = await res.json();
@@ -1041,6 +1170,17 @@ npm start</code></pre>
             const result = await response.json();
             if (!response.ok) return alert(result.message || 'Nie udało się rozpocząć aktualizacji.');
             alert(`Wysłano polecenie aktualizacji do ${result.targets.length} kas.`);
+            loadPosStatuses();
+        }
+
+        // Anulowanie aktywnego rolloutu — odblokowuje kolejną aktualizację
+        // (HUB-365). Potrzebne, gdy kasa padła w trakcie pobierania.
+        async function cancelPosUpdate() {
+            if (!confirm('Anulować trwającą aktualizację kas?')) return;
+            const response = await fetch(`${API_URL}/pos/update/cancel`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
+            const result = await response.json();
+            if (!response.ok) return alert(result.message || 'Nie udało się anulować aktualizacji.');
+            alert(`Anulowano aktualizację (${result.cancelled} kas).`);
             loadPosStatuses();
         }
 
@@ -1873,10 +2013,39 @@ npm start</code></pre>
                         } else {
                             notices.innerHTML = '<div class="alert alert-warning mb-0 py-2 small">Serwer nasłuchuje tylko na localhost. Uruchom go z <code>APP_HOST=0.0.0.0</code>, aby kasy w sieci mogły się połączyć.</div>';
                         }
+                        renderNetworkFirewall(network);
                     } catch (error) {
                         container.innerHTML = `<span class="text-danger">Nie udało się pobrać adresów serwera (${escapeHtml(String(error.message || error))}).</span>`;
                     }
                 }
+
+        // Dostęp do panelu z innego urządzenia (HUB-366): serwer musi nasłuchiwać
+        // na 0.0.0.0, a port musi być otwarty w zaporze hosta.
+        function renderNetworkFirewall(network) {
+            const box = document.getElementById('networkFirewall');
+            if (!box) return;
+            const port = network.port || 3000;
+            const lan = (network.lanUrls || []).find(item => /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(item.address));
+            const cidr = lan ? `${lan.address.replace(/\.\d+$/, '')}.0/24` : '192.168.100.0/24';
+            const bindOk = network.wildcard === true || (network.publicHost && !['127.0.0.1', '::1', 'localhost'].includes(network.publicHost));
+            const blocks = [];
+            if (!bindOk) {
+                blocks.push(`<div class="alert alert-danger mb-2 py-2 small">
+                    <strong>Serwer nasłuchuje tylko na <code>${escapeHtml(network.bindHost || '127.0.0.1')}</code>.</strong>
+                    Panel admina nie odpowie z innego komputera. Zmień w <code>/etc/self-checkout-server/server.env</code>:
+                    <pre class="mb-1 mt-1 bg-light p-2">APP_HOST=0.0.0.0</pre>
+                    i zrestartuj: <code>sudo systemctl restart self-checkout-server</code>
+                </div>`);
+            }
+            blocks.push(`<div class="alert alert-info mb-0 py-2 small">
+                <strong>Jeśli połączenie jest odrzucane, otwórz port w zaporze hosta:</strong>
+                <pre class="mb-1 mt-1 bg-light p-2">sudo ufw allow from ${escapeHtml(cidr)} to any port ${port} proto tcp
+sudo firewall-cmd --permanent --add-port=${port}/tcp
+sudo firewall-cmd --reload</pre>
+                Panel: <code>${escapeHtml(network.adminUrl || `http://${lan ? lan.address : 'ADRES'}:${port}/admin`)}</code>
+            </div>`);
+            box.innerHTML = blocks.join('');
+        }
         
                 function readSettingsForm() {
             return {

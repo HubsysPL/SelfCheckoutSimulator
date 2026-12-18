@@ -63,7 +63,12 @@ function renderStaffMenu() {
 function requestStaffApproval(action) {
     if (staffApprovalActive()) return Promise.resolve(true);
     return new Promise(resolve => {
-        if (!window.onScreenKeyboard) { resolve(false); return; }
+        if (!window.onScreenKeyboard) {
+            // Bez klawiatury ekranowej użytkownik nie wie, co się stało.
+            showAlert('Klawiatura ekranowa nie jest dostępna — uruchom aktualizację kasy.', 'error');
+            resolve(false);
+            return;
+        }
         const holder = document.createElement('input');
         holder.type = 'password';
         holder.id = 'staffApprovalPin';
@@ -848,9 +853,10 @@ function categoryIcon(category) {
 
 // Ręczne wpisanie kodu produktu (HUB-349): pole jest niewidoczne,
 // klawiatura ekranowa otwiera się po wyborze kafelka.
-// Ręczne wpisanie kodu produktu (HUB-360): modal z numpadem EAN-13.
+// Ręczne wpisanie kodu produktu (HUB-360): modal z numpadem EAN.
 // Kasa normalnie reaguje na skaner kodów i wybór produktu z listy.
 let barcodeDraft = '';
+const BARCODE_MAX_DIGITS = 14;   // EAN-8, EAN-13 i EAN-14
 
 function openBarcodeEntry() {
     barcodeDraft = '';
@@ -871,13 +877,18 @@ function closeBarcodeEntry() {
 
 function renderBarcodeDraft() {
     const display = document.getElementById('barcodeDisplay');
+    const counter = document.getElementById('barcodeCounter');
+    if (counter) counter.textContent = `${barcodeDraft.length} / 13 cyfr`;
     if (!display) return;
     display.textContent = barcodeDraft || '—';
     display.classList.toggle('empty', !barcodeDraft);
+    // Dłuższy kod — mniejsza czcionka, żeby wszystkie cyfry były widoczne.
+    display.style.fontSize = barcodeDraft.length > 12 ? '1.5rem' : '2.2rem';
+    display.style.letterSpacing = barcodeDraft.length > 12 ? '.14em' : '.28em';
 }
 
 function appendBarcodeDigit(digit) {
-    if (barcodeDraft.length >= 13) return;
+    if (barcodeDraft.length >= BARCODE_MAX_DIGITS) return;
     barcodeDraft += digit;
     renderBarcodeDraft();
     playUiSound('tap');
@@ -979,7 +990,7 @@ async function showCategory(category) {
 
 // --- Klawiatura ekranowa (HUB-343) ---
 function openBuyerNipKeyboard() {
-    if (!window.onScreenKeyboard) return;
+    if (!window.onScreenKeyboard) { showAlert('Klawiatura ekranowa nie jest dostępna.', 'error'); return; }
     window.onScreenKeyboard.open({
         target: 'buyerNipInput',
         title: 'NIP nabywcy (10 cyfr)',
@@ -994,7 +1005,7 @@ function openBuyerNipKeyboard() {
 }
 
 function openAgeCheckKeyboard() {
-    if (!window.onScreenKeyboard) return;
+    if (!window.onScreenKeyboard) { showAlert('Klawiatura ekranowa nie jest dostępna — uruchom aktualizację kasy.', 'error'); return; }
     window.onScreenKeyboard.open({
         target: 'ageCheckPin',
         title: 'PIN pracownika',
@@ -1008,7 +1019,7 @@ function openAgeCheckKeyboard() {
 }
 
 function openSystemControlKeyboard() {
-    if (!window.onScreenKeyboard) return;
+    if (!window.onScreenKeyboard) { showAlert('Klawiatura ekranowa nie jest dostępna.', 'error'); return; }
     const holder = document.createElement('input');
     holder.type = 'password';
     holder.id = 'systemControlPin';
