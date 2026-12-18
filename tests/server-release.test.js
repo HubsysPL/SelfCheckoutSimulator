@@ -260,19 +260,29 @@ test('release smoke: core server features and authorization', async () => {
         assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
     }
 
-    // HUB-355/356/359: zakładki z ikonami, nowy interfejs i stopka z autorem.
-    for (const feature of ['admin-tabs', 'tab-icon', 'admin-header', 'admin-footer']) {
+    // HUB-356/359: nowy interfejs i stopka z autorem.
+    for (const feature of ['admin-header', 'admin-footer']) {
         assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
     }
     assert.ok(adminMarkupNetwork.includes('lukaszskowronski.pl'), 'admin panel links to the author portfolio');
 
     // HUB-364: menu boczne z grupowaniem zamiast rzędu zakładek.
-    for (const feature of ['admin-sidebar', 'admin-nav-link', 'admin-nav-group', 'admin-shell', 'syncSidebarActive']) {
+    for (const feature of ['admin-sidebar', 'admin-nav-link', 'admin-nav-group', 'admin-shell']) {
         assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
     }
     for (const group of ['Sklep', 'Kasowniki', 'Komunikacja', 'Konfiguracja', 'Administracja']) {
         assert.ok(adminMarkupNetwork.includes(group), `admin menu groups ${group}`);
     }
+    // Bootstrap 5.3 wymaga kontenera .nav / [role="tablist"] — bez tego Tab._parent
+    // jest null i przełączanie zakładek rzuca wyjątek.
+    assert.ok(/<nav class="admin-sidebar nav"[^>]*role="tablist"/.test(adminMarkupNetwork), 'sidebar is a Bootstrap .nav container with role=tablist');
+    assert.ok(!adminMarkupNetwork.includes('class="admin-tabs"'), 'the old tab strip is gone');
+    // Dokładnie jeden .tab-content — zduplikowany kontener dwa razy ramkował treść.
+    assert.equal((adminMarkupNetwork.match(/class="tab-content"/g) || []).length, 1, 'admin panel has exactly one tab-content container');
+    // Panel startowy musi być aktywny, inaczej treść jest niewidoczna.
+    assert.ok(/class="tab-pane fade show active"[^>]*id="products"/.test(adminMarkupNetwork), 'products panel starts active');
+    assert.equal((adminMarkupNetwork.match(/role="tabpanel"/g) || []).length, 11, 'every admin panel is a tabpanel');
+    assert.equal((adminMarkupNetwork.match(/role="tab"/g) || []).length, 11, 'every sidebar entry is a tab');
     // Klawiatura ekranowa musi być nad modalami, alertami i overlayem aktualizacji.
     const posAppCss = await (await request('/src/app.css')).text();
     const oskBlock = posAppCss.slice(appCss.indexOf('.osk-modal {'), appCss.indexOf('.osk-header'));

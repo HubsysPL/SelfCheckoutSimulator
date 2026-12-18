@@ -45,43 +45,6 @@
             display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
         }
 
-        /* --- Zakładki: responsywne, z ikonami --- */
-        .admin-tabs-wrap {
-            position: sticky; top: 0; z-index: 1030;
-            background: var(--scs-bg);
-            padding-top: 12px;
-        }
-        .admin-tabs {
-            flex-wrap: wrap;
-            gap: 4px;
-            border-bottom: 0;
-            margin-bottom: 0;
-        }
-        .admin-tabs .nav-item { margin-bottom: 0; }
-        .admin-tabs .nav-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            white-space: nowrap;
-            border: 1px solid var(--scs-border);
-            border-bottom: 0;
-            border-radius: 10px 10px 0 0;
-            background: #e6ebf2;
-            color: var(--scs-muted);
-            font-size: .88rem;
-            font-weight: 600;
-            padding: 9px 14px;
-            transition: background .15s ease, color .15s ease, transform .15s ease;
-        }
-        .admin-tabs .nav-link:hover { background: #dde4ee; color: var(--scs-text); }
-        .admin-tabs .nav-link.active {
-            background: var(--scs-surface);
-            color: var(--scs-primary);
-            border-color: var(--scs-border);
-            box-shadow: 0 -2px 0 var(--scs-primary) inset;
-        }
-        .admin-tabs .nav-link .tab-icon { font-size: 1rem; line-height: 1; }
-
         /* --- Menu boczne z grupowaniem stron --- */
         .admin-shell {
             display: grid;
@@ -99,6 +62,15 @@
             overflow: hidden;
             max-height: calc(100vh - 32px);
             overflow-y: auto;
+        }
+        /* Bootstrap wymaga .nav jako kontenera zakładek (Tab._parent = element.closest('.list-group, .nav, [role="tablist"]')) —
+           nadpisujemy jego flexbox na pionową listę przycisków. */
+        .admin-sidebar.nav {
+            display: block;
+            flex-wrap: nowrap;
+            padding-left: 0;
+            margin-bottom: 0;
+            list-style: none;
         }
         .admin-sidebar-brand {
             padding: 14px 16px;
@@ -161,7 +133,7 @@
             background: var(--scs-surface);
             padding: 22px;
             border: 1px solid var(--scs-border);
-            border-radius: 0 var(--scs-radius) var(--scs-radius) var(--scs-radius);
+            border-radius: var(--scs-radius);
             box-shadow: var(--scs-shadow);
         }
         .tab-content > h3:first-child, .tab-content h3 { font-size: 1.1rem; font-weight: 700; }
@@ -234,8 +206,6 @@
 
         @media (max-width: 768px) {
             body { padding: 0 0 24px; }
-            .admin-tabs { gap: 3px; }
-            .admin-tabs .nav-link { font-size: .8rem; padding: 8px 10px; gap: 5px; }
             .tab-content { padding: 16px; }
             .admin-footer { flex-direction: column; align-items: flex-start; }
         }
@@ -273,56 +243,44 @@
         </header>
 
         <div class="admin-shell">
-            <!-- Menu boczne z grupowaniem stron (HUB-364) -->
-            <nav class="admin-sidebar" aria-label="Nawigacja panelu administracyjnego">
+            <!-- Menu boczne z grupowaniem stron (HUB-364).
+                 Klasa 'nav' + role='tablist' są wymagane przez Bootstrap 5.3:
+                 Tab._parent = element.closest('.list-group, .nav, [role="tablist"]')
+                 — bez nich przełączanie zakładek rzuca wyjątek. -->
+            <nav class="admin-sidebar nav" role="tablist" aria-label="Nawigacja panelu administracyjnego">
                 <div class="admin-sidebar-brand">Nawigacja</div>
                 <div class="admin-nav-group">
                     <div class="admin-nav-group-title">Sklep</div>
-                    <button class="admin-nav-link active" data-role-admin data-bs-toggle="tab" data-bs-target="#products"><span class="nav-icon">📦</span>Produkty</button>
-                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#promotions"><span class="nav-icon">🏷️</span>Promocje</button>
-                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#cards"><span class="nav-icon">💳</span>Karty lojalnościowe</button>
-                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#banners"><span class="nav-icon">🖼️</span>Jednostki reklamowe</button>
+                    <button class="admin-nav-link active" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#products"><span class="nav-icon">📦</span>Produkty</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#promotions"><span class="nav-icon">🏷️</span>Promocje</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#cards"><span class="nav-icon">💳</span>Karty lojalnościowe</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#banners"><span class="nav-icon">🖼️</span>Jednostki reklamowe</button>
                 </div>
                 <div class="admin-nav-group">
                     <div class="admin-nav-group-title">Kasowniki</div>
-                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#employees"><span class="nav-icon">👥</span>Pracownicy</button>
-                    <button class="admin-nav-link" data-role-manager data-bs-toggle="tab" data-bs-target="#transactions"><span class="nav-icon">🧾</span>Transakcje</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#employees"><span class="nav-icon">👥</span>Pracownicy</button>
+                    <button class="admin-nav-link" role="tab" data-role-manager data-bs-toggle="tab" data-bs-target="#transactions"><span class="nav-icon">🧾</span>Transakcje</button>
                 </div>
                 <div class="admin-nav-group">
                     <div class="admin-nav-group-title">Komunikacja</div>
-                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#voiceMessages"><span class="nav-icon">🔊</span>Komunikaty głosowe</button>
-                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#announcements"><span class="nav-icon">📢</span>Nagłośnienia</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#voiceMessages"><span class="nav-icon">🔊</span>Komunikaty głosowe</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#announcements"><span class="nav-icon">📢</span>Nagłośnienia</button>
                 </div>
                 <div class="admin-nav-group">
                     <div class="admin-nav-group-title">Konfiguracja</div>
-                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#plugins"><span class="nav-icon">🧩</span>Wtyczki</button>
-                    <button class="admin-nav-link" data-role-admin data-bs-toggle="tab" data-bs-target="#settings"><span class="nav-icon">⚙️</span>Ustawienia</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#plugins"><span class="nav-icon">🧩</span>Wtyczki</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#settings"><span class="nav-icon">⚙️</span>Ustawienia</button>
                 </div>
                 <div class="admin-nav-group">
                     <div class="admin-nav-group-title">Administracja</div>
-                    <button class="admin-nav-link" data-bs-toggle="tab" data-bs-target="#system"><span class="nav-icon">🖥️</span>System</button>
+                    <button class="admin-nav-link" role="tab" data-bs-toggle="tab" data-bs-target="#system"><span class="nav-icon">🖥️</span>System</button>
                 </div>
             </nav>
 
             <div class="admin-content">
-        <ul class="nav nav-tabs admin-tabs d-none" id="adminTabs" role="tablist">
-            <li class="nav-item" data-role-admin><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#products">Produkty</button></li>
-            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#promotions">Promocje</button></li>
-            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#banners">Banery</button></li>
-            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cards">Karty</button></li>
-            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#voiceMessages">Komunikaty głosowe</button></li>
-            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employees">Pracownicy</button></li>
-            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
-            <li class="nav-item" data-role-manager><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transactions">Transakcje</button></li>
-            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#announcements">Nagłośnienia</button></li>
-            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#plugins">Wtyczki</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#system">System</button></li>
-            </ul>
-        </div>
-
         <div class="tab-content">
             <!-- Produkty -->
-            <div class="tab-pane fade show active" id="products" data-role-admin>
+            <div class="tab-pane fade show active" role="tabpanel" id="products" data-role-admin>
                 <div class="d-flex justify-content-between mb-3">
                     <h3>Produkty</h3>
                     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addProductModal">Dodaj Produkt</button>
@@ -334,7 +292,7 @@
             </div>
 
             <!-- Banery -->
-            <div class="tab-pane fade" id="banners" data-role-admin>
+            <div class="tab-pane fade" role="tabpanel" id="banners" data-role-admin>
                 <div class="mb-3">
                     <h3>Jednostki reklamowe</h3>
                     <p class="text-muted mb-2">Każda reklama jest osobno konfigurowana i dopasowana do miejsca, w którym się pojawia: <strong>pasek nad kasą</strong> (1200 × 120 px), <strong>ekran powitalny</strong> (grafika w tle) albo <strong>dół paragonu</strong> (mała grafika pod sumą).</p>
@@ -374,7 +332,7 @@
             </div>
 
             <!-- Promocje -->
-            <div class="tab-pane fade" id="promotions" data-role-admin>
+            <div class="tab-pane fade" role="tabpanel" id="promotions" data-role-admin>
                 <div class="d-flex justify-content-between mb-3">
                     <h3>Promocje</h3>
                     <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addPromoModal">Dodaj Promocję</button>
@@ -386,7 +344,7 @@
             </div>
 
             <!-- Karty Lojalnościowe -->
-            <div class="tab-pane fade" id="cards" data-role-admin>
+            <div class="tab-pane fade" role="tabpanel" id="cards" data-role-admin>
                 <div class="d-flex justify-content-between mb-3">
                     <h3>Karty</h3>
                     <div class="input-group w-25">
@@ -400,7 +358,7 @@
                 </table>
             </div>
 
-            <div class="tab-pane fade" id="voiceMessages" data-role-admin>
+            <div class="tab-pane fade" role="tabpanel" id="voiceMessages" data-role-admin>
                 <div class="mb-3">
                     <h3>Komunikaty głosowe</h3>
                     <p class="text-muted mb-0">Odsłuchaj komunikat, wgraj własne nagranie lub przywróć wersję domyślną. Obsługiwane formaty: MP3, WAV, OGG i M4A (maks. 10 MB).</p>
@@ -417,7 +375,7 @@
             </div>
 
             <!-- Pracownicy -->
-            <div class="tab-pane fade" id="employees" data-role-admin>
+            <div class="tab-pane fade" role="tabpanel" id="employees" data-role-admin>
                 <h3>Pracownicy</h3>
                 <button class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">Dodaj Pracownika</button>
                 <table class="table"><thead><tr><th>ID</th><th>Imię</th><th>Rola</th><th>Status</th><th>Akcje</th></tr></thead><tbody id="employeesTableBody"></tbody></table>
@@ -461,7 +419,7 @@
             </div>
 
             <!-- Ustawienia -->
-            <div class="tab-pane fade" id="settings" data-role-admin>
+            <div class="tab-pane fade" role="tabpanel" id="settings" data-role-admin>
                 <div class="row">
                     <div class="col-md-8">
                         <div class="card p-4">
@@ -552,7 +510,7 @@ npm start</code></pre>
             </div>
 
             <!-- Nagłośnienia (HUB-346) -->
-            <div class="tab-pane fade" id="announcements" data-role-admin>
+            <div class="tab-pane fade" role="tabpanel" id="announcements" data-role-admin>
                 <div class="row">
                     <div class="col-md-6">
                         <div class="card p-4 mb-3">
@@ -647,7 +605,7 @@ npm start</code></pre>
             </div>
 
             <!-- Transakcje — centralne repozytorium kas (HUB-338) -->
-            <div class="tab-pane fade" id="transactions" data-role-manager>
+            <div class="tab-pane fade" role="tabpanel" id="transactions" data-role-manager>
                 <div class="card p-4">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h3>Centralne repozytorium transakcji</h3>
@@ -684,7 +642,7 @@ npm start</code></pre>
             </div>
 
             <!-- Katalog wtyczek -->
-            <div class="tab-pane fade" id="plugins" data-role-admin>
+            <div class="tab-pane fade" role="tabpanel" id="plugins" data-role-admin>
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <div>
                         <h3 class="mb-1">Katalog wtyczek</h3>
@@ -696,7 +654,7 @@ npm start</code></pre>
             </div>
 
             <!-- System -->
-            <div class="tab-pane fade" id="system">
+            <div class="tab-pane fade" role="tabpanel" id="system">
                 <div class="row">
                     <div class="col-md-6">
                         <div class="card mb-3">
@@ -1012,21 +970,9 @@ npm start</code></pre>
             if (role === 'manager') bootstrap.Tab.getOrCreateInstance(document.querySelector('[data-bs-target="#system"]')).show();
         }
 
-        // Menu boczne: podświetlenie aktywnej pozycji (HUB-364).
-        function syncSidebarActive(target) {
-            document.querySelectorAll('.admin-nav-link').forEach(link => {
-                link.classList.toggle('active', link.dataset.bsTarget === target);
-            });
-        }
-
-        document.querySelectorAll('.admin-nav-link').forEach(link => {
-            link.addEventListener('shown.bs.tab', () => syncSidebarActive(link.dataset.bsTarget));
-            link.addEventListener('click', () => syncSidebarActive(link.dataset.bsTarget));
-        });
-        document.getElementById('adminTabs')?.addEventListener('shown.bs.tab', event => {
-            syncSidebarActive(event.target.getAttribute('data-bs-target'));
-        });
-        syncSidebarActive('#products');
+        // Stan aktywnej pozycji menu obsługuje Bootstrap — sam dodaje i usuwa
+        // klasę 'active' na przycisku (Tab._activate / Tab._deactivate).
+        // Wystarczy stylizacja .admin-nav-link.active w CSS.
 
         async function checkSystemStatus() {
             const res = await fetch(`${API_URL}/system/status`);
