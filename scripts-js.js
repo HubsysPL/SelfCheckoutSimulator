@@ -334,6 +334,18 @@ async function reportManagedUpdate(state, stage, progress = 0) {
     } catch (error) {}
 }
 
+// Błąd aktualizacji nie może unieruchomić kasy — flagi wracają do stanu
+// sprzedaży, a administrator widzi komunikat i może spróbować ponownie.
+async function failManagedUpdate(message) {
+    await reportManagedUpdate('failed', message);
+    document.getElementById('updateProgressOverlay').style.display = 'none';
+    managedUpdateRunning = false;
+    updateRequested = false;
+    pendingUpdateCommandId = null;
+    const notice = document.getElementById('updateNotice');
+    if (notice) notice.style.display = 'none';
+}
+
 async function requestManagedUpdate(updateId) {
     pendingUpdateCommandId = updateId;
     updateRequested = true;
@@ -355,18 +367,18 @@ async function beginManagedUpdate() {
     document.getElementById('updateNotice').style.display = 'none';
     await reportManagedUpdate('maintenance', 'Kasa przechodzi w tryb serwisowy');
     if (!window.desktopAPI?.checkUpdates || !window.desktopAPI?.downloadUpdate) {
-        await reportManagedUpdate('failed', 'Ta kasa nie obsługuje aktualizacji automatycznej');
+        await failManagedUpdate('Ta kasa nie obsługuje aktualizacji automatycznej');
         return;
     }
     await reportManagedUpdate('checking', 'Sprawdzanie pakietu aktualizacji');
     let check;
     try { check = await window.desktopAPI.checkUpdates(); }
     catch (error) {
-        await reportManagedUpdate('failed', 'Nie udało się sprawdzić aktualizacji');
+        await failManagedUpdate('Nie udało się sprawdzić aktualizacji');
         return;
     }
     if (!check?.success) {
-        await reportManagedUpdate('failed', 'Nie udało się sprawdzić aktualizacji');
+        await failManagedUpdate('Nie udało się sprawdzić aktualizacji');
         return;
     }
     if (!check.updateAvailable) {
@@ -381,10 +393,10 @@ async function beginManagedUpdate() {
     let result;
     try { result = await window.desktopAPI.downloadUpdate(); }
     catch (error) {
-        await reportManagedUpdate('failed', 'Pobieranie aktualizacji nie powiodło się');
+        await failManagedUpdate('Pobieranie aktualizacji nie powiodło się');
         return;
     }
-    if (!result?.success) await reportManagedUpdate('failed', 'Pobieranie aktualizacji nie powiodło się');
+    if (!result?.success) await failManagedUpdate('Pobieranie aktualizacji nie powiodło się');
 }
 
 async function handleManagedUpdateState(update) {
@@ -402,7 +414,7 @@ async function handleManagedUpdateState(update) {
         updateRequested = false;
         pendingUpdateCommandId = null;
     }
-    if (update.state === 'error') await reportManagedUpdate('failed', `Błąd aktualizacji: ${update.message || 'nieznany błąd'}`);
+    if (update.state === 'error') await failManagedUpdate(`Błąd aktualizacji: ${update.message || 'nieznany błąd'}`);
 }
 
 function startSystemCheck() {

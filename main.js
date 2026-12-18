@@ -20,10 +20,24 @@ async function readUpdateChannel() {
         return settings.updateChannel || 'lts';
     } catch { return 'lts'; }
 }
+
+// Kanały aktualizacji realizujemy przez allowPrerelease, a NIE przez
+// autoUpdater.channel. electron-updater buduje nazwę pliku metadanych z nazwy
+// kanału (getCustomChannelName) i szuka np. 'lts-linux.yml' — takiego pliku
+// release nie zawiera, więc aktualizacja kończyła się błędem
+// ERR_UPDATER_CHANNEL_FILE_NOT_FOUND. Domyślny kanał 'latest' zawsze wskazuje
+// na istniejący plik latest-linux.yml / latest.yml.
+async function applyUpdateChannel() {
+    const channel = await readUpdateChannel();
+    autoUpdater.channel = null;
+    autoUpdater.allowPrerelease = channel === 'beta';
+    return channel;
+}
+
 if (localServer?.setServerUpdateAdapter) {
     localServer.setServerUpdateAdapter({
         check: async () => {
-            autoUpdater.channel = await readUpdateChannel();
+            await applyUpdateChannel();
             const result = await autoUpdater.checkForUpdates();
             return { updateAvailable: Boolean(result?.isUpdateAvailable), version: result?.updateInfo?.version };
         },
@@ -33,7 +47,16 @@ if (localServer?.setServerUpdateAdapter) {
             try { await autoUpdater.downloadUpdate(); }
             finally { autoUpdater.removeListener('download-progress', onProgress); }
         },
-        install: () => autoUpdater.quitAndInstall()
+        install: () => {
+            // Nie restartujemy aplikacji, jeśli pakiet nie został pobrany —
+            // wcześniej błąd pobierania kończył się zamknięciem kasy.
+            if (!autoUpdater.downloadedUpdate) {
+                sendUpdateState('error', { message: 'Pakiet aktualizacji nie został pobrany — nie można zainstalować.' });
+                return false;
+            }
+            autoUpdater.quitAndInstall();
+            return true;
+        }
     });
 }
 
@@ -45,10 +68,10 @@ function sendUpdateState(state, details = {}) {
 
 ipcMain.handle('updates:check', async () => {
     try {
-        autoUpdater.channel = await readUpdateChannel();
+        const channel = await applyUpdateChannel();
         const result = await autoUpdater.checkForUpdates();
         if (!result || !result.isUpdateAvailable) sendUpdateState('not-available');
-        return { success: true, updateAvailable: Boolean(result?.isUpdateAvailable) };
+        return { success: true, updateAvailable: Boolean(result?.isUpdateAvailable), channel };
     } catch (error) {
         sendUpdateState('error', { message: error.message });
         return { success: false, message: error.message };
@@ -57,6 +80,7 @@ ipcMain.handle('updates:check', async () => {
 
 ipcMain.handle('updates:download', async () => {
     try {
+        await applyUpdateChannel();
         await autoUpdater.downloadUpdate();
         return { success: true };
     } catch (error) {
@@ -65,7 +89,17 @@ ipcMain.handle('updates:download', async () => {
     }
 });
 
-ipcMain.handle('updates:install', () => autoUpdater.quitAndInstall());
+ipcMain.handle('updates:install', async () => {
+    // Bez pobranego pakietu nie restartujemy kasy — wcześniej błąd pobierania
+    // kończył się zamknięciem aplikacji i kasą, która nie wstała.
+    if (!autoUpdater.downloadedUpdate) {
+        const message = 'Pakiet aktualizacji nie został pobrany — nie można zainstalować.';
+        sendUpdateState('error', { message });
+        return { success: false, message };
+    }
+    autoUpdater.quitAndInstall();
+    return { success: true };
+});
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:pos-id', () => POS_ID);
 

@@ -67,6 +67,12 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((await request('/scripts-js.js')).status, 200);
     const posScript = await (await request('/scripts-js.js')).text();
     for (const feature of ['minimumAge', 'buyerNip', 'activeSaleId', 'reportManagedUpdate', 'item.unit || (item.weight ? \'kg\' : \'szt.\')']) assert.ok(posScript.includes(feature), `POS behavior includes ${feature}`);
+    // Błąd aktualizacji musi odblokować kasę — inaczej POS zostaje w trybie
+    // serwisowym po nieudanej aktualizacji i nie wznawia sprzedaży.
+    assert.ok(posScript.includes('failManagedUpdate'), 'POS script includes failManagedUpdate');
+    for (const flag of ['managedUpdateRunning = false', 'updateRequested = false', 'pendingUpdateCommandId = null']) {
+        assert.ok(posScript.includes(flag), `failed update resets ${flag}`);
+    }
     for (const feature of ['/transaction/quote', 'finalLineTotal', 'Numer karty', 'Zaoszczędzono', 'receiptCode', 'receipt-row', 'receipt-group', 'Sprzedaż opodatkowana', 'Suma PTU', 'Suma PLN', 'receipt-barcode-text']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
     for (const feature of ['receipt-thead', 'receiptSummary', 'receiptPayment', 'receiptNumber']) assert.ok(posMarkup.includes(feature), `receipt markup includes ${feature}`);
 

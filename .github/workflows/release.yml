@@ -126,6 +126,11 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
+      # Release'y beta (tag v1.2.3-beta.1) są oznaczone jako prerelease, żeby
+      # kanał „beta” w aplikacji (allowPrerelease) znalazł właściwy pakiet.
+      - name: Mark beta releases as prerelease
+        if: contains(github.ref_name, '-beta')
+        run: gh release edit "${{ github.ref_name }}" --prerelease
       - uses: softprops/action-gh-release@v2
         with:
           files: |

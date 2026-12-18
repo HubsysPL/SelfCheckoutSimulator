@@ -25,4 +25,14 @@ for (const url of urls) {
     if (!fs.existsSync(file)) throw new Error(`${metadataName} points to a missing asset: ${url}`);
 }
 
+// Kanały aktualizacji (LTS / Beta) realizowane są przez allowPrerelease.
+// Ustawienie autoUpdater.channel na nazwę własnego kanału powoduje, że
+// electron-updater szuka pliku <kanał>-linux.yml, którego release nie zawiera
+// (ERR_UPDATER_CHANNEL_FILE_NOT_FOUND) — kasa przerywała aktualizację.
+const mainSource = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+const customChannel = mainSource.match(/autoUpdater\.channel\s*=\s*['"]([^'"]+)['"]/);
+if (customChannel) {
+    throw new Error(`main.js sets autoUpdater.channel to "${customChannel[1]}" — electron-updater would look for ${customChannel[1]}-linux.yml. Use allowPrerelease instead.`);
+}
+
 console.log(`${metadataName}: v${version}, ${urls.length} asset(s) verified`);
