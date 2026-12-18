@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs/promises');
 process.env.APP_DATA_DIR = path.join(app.getPath('userData'), 'data');
 const SERVER_URL = (process.env.SERVER_URL || `http://127.0.0.1:${process.env.APP_PORT || 3000}`).replace(/\/$/, '');
 const POS_ID = (process.env.POS_ID || 'POS-01').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 32) || 'POS-01';
@@ -11,9 +12,18 @@ let mainWindow;
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 
+async function readUpdateChannel() {
+    try {
+        const settingsPath = path.join(process.env.APP_DATA_DIR, 'settings.json');
+        const content = await fs.readFile(settingsPath, 'utf8');
+        const settings = JSON.parse(content);
+        return settings.updateChannel || 'lts';
+    } catch { return 'lts'; }
+}
 if (localServer?.setServerUpdateAdapter) {
     localServer.setServerUpdateAdapter({
         check: async () => {
+            autoUpdater.channel = await readUpdateChannel();
             const result = await autoUpdater.checkForUpdates();
             return { updateAvailable: Boolean(result?.isUpdateAvailable), version: result?.updateInfo?.version };
         },
@@ -35,6 +45,7 @@ function sendUpdateState(state, details = {}) {
 
 ipcMain.handle('updates:check', async () => {
     try {
+        autoUpdater.channel = await readUpdateChannel();
         const result = await autoUpdater.checkForUpdates();
         if (!result || !result.isUpdateAvailable) sendUpdateState('not-available');
         return { success: true, updateAvailable: Boolean(result?.isUpdateAvailable) };
