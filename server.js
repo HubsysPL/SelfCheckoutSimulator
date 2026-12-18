@@ -207,14 +207,25 @@ app.use((req, res, next) => {
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
 });
+// Serwowanie plików statycznych (JS/CSS) — używa fs.readFile zamiast sendFile,
+// bo sendFile nie działa poprawnie z archiwum ASAR w pakowanych aplikacjach Electron.
+async function serveFile(res, filePath, contentType) {
+    try {
+        const content = await fs.readFile(filePath, 'utf8');
+        res.type(contentType).send(content);
+    } catch (error) {
+        res.status(404).send('Not found');
+    }
+}
+
 app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin', 'index.html')));
 app.get('/pos', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
-app.get('/scripts-js.js', (req, res) => res.sendFile(path.join(__dirname, 'scripts-js.js')));
-app.get('/payment-terminal.js', (req, res) => res.sendFile(path.join(__dirname, 'plugins', 'payment-terminal-simulator', 'payment-terminal.js')));
-app.get('/on-screen-keyboard.js', (req, res) => res.sendFile(path.join(__dirname, 'src', 'js', 'on-screen-keyboard.js')));
-app.get('/announcements.js', (req, res) => res.sendFile(path.join(__dirname, 'announcements.js')));
-app.get('/src/app.css', (req, res) => res.sendFile(path.join(__dirname, 'src', 'app.css')));
+app.get('/scripts-js.js', (req, res) => serveFile(res, path.join(__dirname, 'scripts-js.js'), 'text/javascript'));
+app.get('/payment-terminal.js', (req, res) => serveFile(res, path.join(__dirname, 'plugins', 'payment-terminal-simulator', 'payment-terminal.js'), 'text/javascript'));
+app.get('/on-screen-keyboard.js', (req, res) => serveFile(res, path.join(__dirname, 'src', 'js', 'on-screen-keyboard.js'), 'text/javascript'));
+app.get('/announcements.js', (req, res) => serveFile(res, path.join(__dirname, 'announcements.js'), 'text/javascript'));
+app.get('/src/app.css', (req, res) => serveFile(res, path.join(__dirname, 'src', 'app.css'), 'text/css'));
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use('/src/audio', express.static(path.join(__dirname, 'src', 'audio')));
 app.use('/src/images', express.static(path.join(DATA_DIR, 'images')));
