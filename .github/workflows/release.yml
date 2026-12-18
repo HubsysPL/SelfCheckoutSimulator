@@ -35,7 +35,7 @@ jobs:
           node-version: 26
           cache: npm
       - name: Check release tag
-        run: node -e "if (process.env.GITHUB_REF_NAME.replace(/^v/, '') !== require('./package.json').version) process.exit(1)"
+        run: node scripts/verify-tag-version.js "$GITHUB_REF_NAME"
       - run: npm ci
       - run: npm test
       - run: npx electron-builder ${{ matrix.target }} --publish never
@@ -55,7 +55,7 @@ jobs:
           node-version: 26
           cache: npm
       - name: Check release tag
-        run: node -e "if (process.env.GITHUB_REF_NAME.replace(/^v/, '') !== require('./package.json').version) process.exit(1)"
+        run: node scripts/verify-tag-version.js "$GITHUB_REF_NAME"
       - run: npm ci
       - run: npm prune --omit=dev --ignore-scripts
       - name: Package standalone server
@@ -81,7 +81,7 @@ jobs:
           node-version: 26
           cache: npm
       - name: Check release tag
-        run: node -e "if (process.env.GITHUB_REF_NAME.replace(/^v/, '') !== require('./package.json').version) process.exit(1)"
+        run: node scripts/verify-tag-version.js "$GITHUB_REF_NAME"
       - run: npm ci
       - run: npm prune --omit=dev --ignore-scripts
       - name: Validate Debian packaging scripts

@@ -1,6 +1,6 @@
 {
   "name": "symulator-kasy",
-  "version": "1.0.20",
+  "version": "1.0.24",
   "description": "Self Checkout Simulator — configurable self-checkout environment for demos and learning.",
   "desktopName": "pl.hubsys.selfcheckoutsimulator.desktop",
   "main": "main.js",
@@ -12,6 +12,7 @@
     "build": "electron-builder",
     "dist": "electron-builder --publish=never",
     "verify:update": "node scripts/verify-update-metadata.js",
+    "verify:tag": "node scripts/verify-tag-version.js",
     "release": "electron-builder --publish=always",
     "pack": "electron-builder --dir",
     "postinstall": "electron-builder install-app-deps"
@@ -44,6 +45,7 @@
       "server.js",
       "index.html",
       "scripts-js.js",
+      "announcements.js",
       "renderer.js",
       "assets/**/*",
       "src/**/*",
