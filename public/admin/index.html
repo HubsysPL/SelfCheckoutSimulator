@@ -79,7 +79,7 @@
             <div class="tab-pane fade" id="banners" data-role-admin>
                 <div class="mb-3">
                     <h3>Banery Promocyjne</h3>
-                    <p class="text-muted mb-2">Zalecany rozmiar: <strong>1200 × 180 px</strong> (proporcje 20:3). Baner jest wyświetlany na pełną szerokość kasy i przycinany do wysokości 180 px.</p>
+                    <p class="text-muted mb-2">Zalecany rozmiar: <strong>1200 × 120 px</strong> (proporcje 10:1). Baner jest wyświetlany na pełną szerokość kasy i przycinany do wysokości 120 px.</p>
                     <p class="text-muted mb-2">Formaty: PNG, JPG lub WebP. Maksymalny rozmiar pliku: 5 MB.</p>
                     <div class="input-group">
                         <input type="file" id="bannerUpload" class="form-control" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" aria-describedby="bannerUploadStatus">
@@ -233,6 +233,14 @@
                                         <option value="cancel">Anulowanie przez klienta</option>
                                     </select>
                                     <div class="form-text">Scenariusz używany przy każdej płatności w symulatorze.</div>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label">Kanał aktualizacji</label>
+                                    <select class="form-select" id="settingUpdateChannel">
+                                        <option value="lts">LTS — stabilne wydania (zalecane do produkcji)</option>
+                                        <option value="beta">Beta — wersje testowe z nowymi funkcjami</option>
+                                    </select>
+                                    <div class="form-text">Wybierz kanał, z którego będą pobierane aktualizacje aplikacji kasy.</div>
                                 </div>
 
                                 <div class="col-12 mt-4">
@@ -1039,8 +1047,10 @@ npm start</code></pre>
             const banners = await res.json();
             document.getElementById('bannersList').innerHTML = banners.map(b => `
                 <div class="col-md-4 mb-3">
-                    <div class="card">
-                        <img src="${escapeHtml(b.path)}" class="card-img-top" style="height: 150px; object-fit: cover;">
+                    <div class="card h-100">
+                        <div class="bg-light d-flex align-items-center justify-content-center" style="height: 120px; overflow: hidden;">
+                            <img src="${escapeHtml(b.path)}" class="img-fluid" style="max-height: 100%; max-width: 100%; object-fit: contain;" alt="Podgląd banera" onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\\'text-muted\\'>Brak podglądu</span>';">
+                        </div>
                         <div class="card-body p-2 text-center">
                             <button class="btn btn-danger btn-sm" onclick="deleteBanner(${b.id})">Usuń</button>
                         </div>
@@ -1341,6 +1351,7 @@ npm start</code></pre>
                     document.getElementById('settingPaymentTerminalEmulator').checked = data.paymentTerminalEmulator === true;
                     document.getElementById('settingPaymentTerminalScenario').value = data.paymentTerminalScenario || 'approve';
                     document.getElementById('paymentTerminalScenarioField').style.display = data.paymentTerminalEmulator === true ? '' : 'none';
+                    document.getElementById('settingUpdateChannel').value = data.updateChannel || 'lts';
                     document.getElementById('currentLogoPreview').src = (data.logoPath || '/assets/self-checkout.svg') + '?t=' + Date.now();
                 }
 
@@ -1503,6 +1514,7 @@ npm start</code></pre>
                 uiSounds: document.getElementById('settingUiSounds').checked,
                 paymentTerminalEmulator: document.getElementById('settingPaymentTerminalEmulator').checked,
                 paymentTerminalScenario: document.getElementById('settingPaymentTerminalScenario').value,
+                updateChannel: document.getElementById('settingUpdateChannel').value,
                 logoPath: document.getElementById('currentLogoPreview').src.split('?')[0].replace(window.location.origin, '')
             };
         }

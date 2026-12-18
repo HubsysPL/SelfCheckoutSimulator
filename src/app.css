@@ -553,16 +553,16 @@ body {
 .alert.success { background: #4CAF50; }
 .alert.error { background: #e31e24; }
 
-/* Banery */
+/* Banery — dostosowane pod układ kasy samoobsługowej */
 .banner-container {
     width: 100%;
-    height: 180px;
-    margin-bottom: 20px;
-    border-radius: 20px;
+    max-height: 120px;
+    margin: 0 0 16px 0;
+    border-radius: 12px;
     overflow: hidden;
     background: #f0f0f0;
     position: relative;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
 }
 
 .promo-banner {
@@ -570,6 +570,7 @@ body {
     height: 100%;
     object-fit: cover;
     transition: opacity 1s ease-in-out;
+    display: block;
 }
 .loading {
     display: none;
