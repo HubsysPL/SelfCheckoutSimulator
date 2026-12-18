@@ -35,4 +35,11 @@ if (customChannel) {
     throw new Error(`main.js sets autoUpdater.channel to "${customChannel[1]}" — electron-updater would look for ${customChannel[1]}-linux.yml. Use allowPrerelease instead.`);
 }
 
+// electron-updater v6 nie ma pola autoUpdater.downloadedUpdate — zostało
+// usunięte, a getter 'installerPath' służy do sprawdzenia pobranego pakietu.
+// Użycie nieistniejącego pola blokowało instalację aktualizacji.
+if (/autoUpdater\.downloadedUpdate\b/.test(mainSource)) {
+    throw new Error('main.js uses autoUpdater.downloadedUpdate, which does not exist in electron-updater v6. Use autoUpdater.installerPath instead.');
+}
+
 console.log(`${metadataName}: v${version}, ${urls.length} asset(s) verified`);

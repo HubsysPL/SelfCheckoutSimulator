@@ -48,9 +48,10 @@ if (localServer?.setServerUpdateAdapter) {
             finally { autoUpdater.removeListener('download-progress', onProgress); }
         },
         install: () => {
-            // Nie restartujemy aplikacji, jeśli pakiet nie został pobrany —
-            // wcześniej błąd pobierania kończył się zamknięciem kasy.
-            if (!autoUpdater.downloadedUpdate) {
+            // electron-updater v6 nie ma publicznego pola 'downloadedUpdate'
+            // (zostało usunięte) — stan pobranego pakietu sprawdza getter
+            // 'installerPath' (null, dopóki pakiet nie jest pobrany).
+            if (!autoUpdater.installerPath) {
                 sendUpdateState('error', { message: 'Pakiet aktualizacji nie został pobrany — nie można zainstalować.' });
                 return false;
             }
@@ -92,7 +93,8 @@ ipcMain.handle('updates:download', async () => {
 ipcMain.handle('updates:install', async () => {
     // Bez pobranego pakietu nie restartujemy kasy — wcześniej błąd pobierania
     // kończył się zamknięciem aplikacji i kasą, która nie wstała.
-    if (!autoUpdater.downloadedUpdate) {
+    // electron-updater v6: stan pakietu sprawdza getter 'installerPath'.
+    if (!autoUpdater.installerPath) {
         const message = 'Pakiet aktualizacji nie został pobrany — nie można zainstalować.';
         sendUpdateState('error', { message });
         return { success: false, message };
