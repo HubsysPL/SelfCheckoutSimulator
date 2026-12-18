@@ -208,6 +208,7 @@ async function init() {
     await renderCategories();
     await loadVoiceTriggerMap();
     await loadBanners();
+    await loadEnabledPlugins();
     startBarcodeFocusInterval();
     startBannerCycle();
     startSystemCheck(); 
@@ -218,6 +219,39 @@ async function init() {
     setInterval(sendPosHeartbeat, 5000);
     sendPosHeartbeat();
     window.desktopAPI?.onUpdateState?.(handleManagedUpdateState);
+}
+
+// --- Wtyczki (katalog plugins/) ---
+// Włączone wtyczki są pobierane z serwera i wstrzykiwane jako skrypty.
+// Wtyczka dołączona do aplikacji (bundled) jest już załadowana przez index.html.
+async function loadEnabledPlugins() {
+    try {
+        const response = await fetch(`${API_URL}/plugins/enabled`);
+        if (!response.ok) return;
+        const result = await response.json();
+        const plugins = Array.isArray(result.data) ? result.data : [];
+        for (const plugin of plugins) {
+            if (plugin.bundled) continue;
+            const entry = plugin.entry || 'index.js';
+            if (!/^[A-Za-z0-9._-]+$/.test(entry)) continue;
+            await loadPluginScript(plugin.id, entry);
+        }
+    } catch (error) {
+        console.error('Plugins failed:', error);
+    }
+}
+
+function loadPluginScript(pluginId, entry) {
+    return new Promise(resolve => {
+        const existing = document.querySelector(`script[data-plugin="${pluginId}"]`);
+        if (existing) { resolve(); return; }
+        const script = document.createElement('script');
+        script.src = `${API_URL}/plugins/${encodeURIComponent(pluginId)}/download?file=${encodeURIComponent(entry)}`;
+        script.dataset.plugin = pluginId;
+        script.onload = resolve;
+        script.onerror = () => { console.error(`Plugin ${pluginId} failed to load`); resolve(); };
+        document.head.appendChild(script);
+    });
 }
 
 async function sendPosHeartbeat() {

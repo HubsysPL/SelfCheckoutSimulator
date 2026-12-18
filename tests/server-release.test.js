@@ -186,8 +186,7 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(adminMarkupNetwork.includes('data-pick-audio'), 'admin panel can upload announcement recordings');
 
     // HUB-339: emulator terminala płatniczego — moduł, scenariusze i neutralność.
-    assert.equal((await request('/payment-terminal.js')).status, 200, 'payment terminal emulator module is served');
-    const terminalModule = await (await request('/payment-terminal.js')).text();
+    assert.equal((await request('/payment-terminal.js')).status, 200, 'payment terminal emulator module is served');    const terminalModule = await (await request('/payment-terminal.js')).text();
     for (const feature of ['terminalEmulator', 'authorize', 'MAX_ATTEMPTS', 'TIMEOUT_MS']) assert.ok(terminalModule.includes(feature), `terminal module includes ${feature}`);
     for (const scenario of ['approve', 'decline', 'error', 'timeout', 'cancel']) assert.ok(terminalModule.includes(scenario), `terminal scenario ${scenario} is supported`);
     for (const feature of ['terminal-illustration', 'terminalEmulatorTitle', 'terminalEmulatorHint']) {
@@ -196,6 +195,23 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(!/ingenico|verifone|paypass|amex|visa|mastercard/i.test(terminalModule), 'terminal emulator stays neutral — no operator brands');
     assert.ok(posScript.includes('terminalEmulator.authorize'), 'POS asks the terminal emulator before committing the transaction');
     assert.ok(adminMarkupNetwork.includes('settingPaymentTerminalEmulator'), 'admin panel includes the terminal emulator switch');
+
+    // Katalog wtyczek — API dla panelu admina i publiczny widok dla kasy POS.
+    const pluginCatalog = await json('/api/plugins', { cookie: admin.cookie });
+    assert.equal(pluginCatalog.response.status, 200, 'admin can read the plugin catalog');
+    assert.ok(Array.isArray(pluginCatalog.data.data), 'plugin catalog returns a list');
+    const terminalPlugin = pluginCatalog.data.data.find(item => item.id === 'payment-terminal-simulator');
+    assert.ok(terminalPlugin, 'payment terminal plugin is in the catalog');
+    assert.equal(terminalPlugin.bundled, true, 'terminal plugin is bundled with the app');
+    assert.ok(terminalPlugin.entry, 'terminal plugin declares an entry point');
+    for (const feature of ['loadPlugins', 'installPlugin', 'enablePlugin', 'disablePlugin', 'savePluginConfig']) {
+        assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+    }
+    const publicPlugins = await json('/api/plugins/enabled');
+    assert.equal(publicPlugins.response.status, 200, 'POS can read enabled plugins without an admin session');
+    assert.ok(Array.isArray(publicPlugins.data.data), 'enabled plugins endpoint returns a list');
+    assert.ok(posScript.includes('loadEnabledPlugins'), 'POS loads enabled plugins');
+    assert.ok(posScript.includes('/plugins/enabled'), 'POS reads the public enabled plugins endpoint');
 
     // HUB-343: klawiatura ekranowa dla pól dotykowych (NIP, PIN pracownika, PIN systemowy).
     assert.equal((await request('/on-screen-keyboard.js')).status, 200, 'on-screen keyboard module is served');

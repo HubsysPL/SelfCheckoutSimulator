@@ -1211,6 +1211,24 @@ async function installPlugin(pluginId, req, res) {
     res.json({ success: true, plugin: manifest.id });
 }
 
+// Publiczny widok dla kasy POS — tylko wtyczki zainstalowane i włączone.
+// Nie wymaga sesji admina, bo kasa ładuje moduły bez logowania.
+app.get('/api/plugins/enabled', async (req, res) => {
+    const state = await readPluginState();
+    const catalog = await listPluginCatalog();
+    res.json({
+        data: catalog
+            .filter(plugin => plugin.installed && plugin.enabled)
+            .map(plugin => ({
+                id: plugin.id,
+                name: plugin.name,
+                version: plugin.version,
+                entry: plugin.entry,
+                bundled: plugin.bundled,
+                config: plugin.config
+            }))
+    });
+});
 app.get('/api/plugins', requireAdmin, async (req, res) => {
     res.json({ data: await listPluginCatalog(), version: VERSION, permissions: ALLOWED_PLUGIN_PERMISSIONS });
 });

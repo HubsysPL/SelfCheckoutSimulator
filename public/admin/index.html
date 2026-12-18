@@ -686,6 +686,7 @@ npm start</code></pre>
                 loadLoyaltyCards();
                 loadVoiceMessages();
                 loadBanners();
+                loadPlugins();
                 loadNetworkAddresses();
             }
             checkSystemStatus();
@@ -1088,6 +1089,118 @@ npm start</code></pre>
                 await fetch(`${API_URL}/banners/${id}`, { method: 'DELETE' });
                 loadBanners();
             }
+        }
+
+        // --- Katalog wtyczek ---
+        function pluginStatusBadge(plugin) {
+            if (!plugin.installed) return '<span class="badge bg-secondary">Niezainstalowana</span>';
+            if (!plugin.enabled) return '<span class="badge bg-warning">Wyłączona</span>';
+            return '<span class="badge bg-success">Włączona</span>';
+        }
+
+        function pluginConfigControls(plugin) {
+            const schema = plugin.configSchema || {};
+            const config = plugin.config || {};
+            const entries = Object.entries(schema);
+            if (!entries.length) return '';
+            return entries.map(([key, definition]) => {
+                if (definition.type !== 'enum') return '';
+                const options = (definition.options || []).map(option =>
+                    `<option value="${escapeHtml(option)}" ${config[key] === option ? 'selected' : ''}>${escapeHtml(option)}</option>`
+                ).join('');
+                return `<div class="mt-2">
+                    <label class="form-label form-label-sm mb-1">${escapeHtml(definition.label || key)}</label>
+                    <select class="form-select form-select-sm plugin-config" data-plugin-id="${escapeHtml(plugin.id)}" data-key="${escapeHtml(key)}">${options}</select>
+                </div>`;
+            }).join('');
+        }
+
+        async function loadPlugins() {
+            const list = document.getElementById('pluginsList');
+            if (!list) return;
+            try {
+                const response = await fetch(`${API_URL}/plugins`);
+                const result = await response.json();
+                const plugins = Array.isArray(result.data) ? result.data : [];
+                if (!plugins.length) {
+                    list.innerHTML = '<div class="col-12"><p class="text-muted mb-0">Katalog wtyczek jest pusty. Dodaj katalog <code>plugins/&lt;id&gt;/manifest.json</code> w katalogu aplikacji.</p></div>';
+                    return;
+                }
+                list.innerHTML = plugins.map(plugin => `
+                    <div class="col-md-6">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h6 class="card-title mb-1">${escapeHtml(plugin.name || plugin.id)}</h6>
+                                        <div class="small text-muted">${escapeHtml(plugin.id)} · wersja ${escapeHtml(plugin.version || '—')}</div>
+                                    </div>
+                                    ${pluginStatusBadge(plugin)}
+                                </div>
+                                <p class="small mt-2 mb-2">${escapeHtml(plugin.description || '')}</p>
+                                ${plugin.bundled ? '<span class="badge bg-info me-1">dołączona do aplikacji</span>' : ''}
+                                ${(plugin.permissions || []).map(permission => `<span class="badge bg-light text-dark me-1">${escapeHtml(permission)}</span>`).join('')}
+                                ${pluginConfigControls(plugin)}
+                            </div>
+                            <div class="card-footer d-flex gap-2 flex-wrap">
+                                ${plugin.installed
+                                    ? (plugin.enabled
+                                        ? '<button class="btn btn-sm btn-outline-warning" onclick="disablePlugin(\'' + escapeHtml(plugin.id) + '\')">Wyłącz</button>'
+                                        : '<button class="btn btn-sm btn-outline-success" onclick="enablePlugin(\'' + escapeHtml(plugin.id) + '\')">Włącz</button>')
+                                    : '<button class="btn btn-sm btn-primary" onclick="installPlugin(\'' + escapeHtml(plugin.id) + '\')">Zainstaluj</button>'}
+                                ${plugin.installed && !plugin.bundled ? '<button class="btn btn-sm btn-outline-danger" onclick="uninstallPlugin(\'' + escapeHtml(plugin.id) + '\')">Odinstaluj</button>' : ''}
+                                <button class="btn btn-sm btn-outline-secondary" onclick="savePluginConfig(\'' + escapeHtml(plugin.id) + '\')">Zapisz konfigurację</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                list.innerHTML = '<div class="col-12"><p class="text-danger mb-0">Nie udało się pobrać katalogu wtyczek.</p></div>';
+            }
+        }
+
+        async function installPlugin(id) {
+            const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(id)}/install`, { method: 'POST' });
+            const result = await response.json();
+            if (!response.ok) { alert(result.message || 'Nie udało się zainstalować wtyczki.'); return; }
+            await loadPlugins();
+        }
+
+        async function enablePlugin(id) {
+            const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(id)}/enable`, { method: 'POST' });
+            const result = await response.json();
+            if (!response.ok) { alert(result.message || 'Nie udało się włączyć wtyczki.'); return; }
+            await loadPlugins();
+        }
+
+        async function disablePlugin(id) {
+            const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(id)}/disable`, { method: 'POST' });
+            const result = await response.json();
+            if (!response.ok) { alert(result.message || 'Nie udało się wyłączyć wtyczki.'); return; }
+            await loadPlugins();
+        }
+
+        async function uninstallPlugin(id) {
+            if (!confirm('Odinstaluować wtyczkę?')) return;
+            const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            const result = await response.json();
+            if (!response.ok) { alert(result.message || 'Nie udało się odinstalować wtyczki.'); return; }
+            await loadPlugins();
+        }
+
+        async function savePluginConfig(id) {
+            const config = {};
+            document.querySelectorAll(`select.plugin-config[data-plugin-id="${id}"]`).forEach(select => {
+                config[select.dataset.key] = select.value;
+            });
+            const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(id)}/config`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(config)
+            });
+            const result = await response.json();
+            if (!response.ok) { alert(result.message || 'Nie udało się zapisać konfiguracji.'); return; }
+            await loadPlugins();
         }
 
         async function loadVoiceMessages() {
