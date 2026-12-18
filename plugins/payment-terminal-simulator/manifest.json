@@ -1,0 +1,33 @@
+{
+  "id": "payment-terminal-simulator",
+  "name": "Emulator terminala płatniczego",
+  "version": "1.0.0",
+  "description": "Symulowany ekran terminala kartowego: akceptacja, odrzucenie, błąd techniczny, brak odpowiedzi i anulowanie płatności. Moduł demonstracyjny — nie komunikuje się z operatorem ani urządzeniem płatniczym.",
+  "author": "HubsysPL",
+  "license": "MIT",
+  "entry": "payment-terminal.js",
+  "minAppVersion": "1.0.0",
+  "bundled": true,
+  "defaultEnabled": true,
+  "permissions": [
+    "settings:read",
+    "transaction:read"
+  ],
+  "config": {
+    "scenario": {
+      "type": "enum",
+      "label": "Scenariusz odpowiedzi terminala",
+      "options": [
+        "approve",
+        "decline",
+        "error",
+        "timeout",
+        "cancel"
+      ],
+      "default": "approve"
+    }
+  },
+  "files": {
+    "payment-terminal.js": "sha256:58250dad046c87de7c16f8d1282847c1066eba0852d6b36ffe0f721ef751a689"
+  }
+}

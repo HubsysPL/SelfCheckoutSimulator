@@ -468,6 +468,11 @@ body {
     letter-spacing: 0.08em;
 }
 
+/* Pole kodu niewidoczne (HUB-349) — skaner sprzętowy pisze w tle */
+.scanner-input-hidden { position: fixed; left: -9999px; top: 0; opacity: 0; pointer-events: none; }
+.scanner-manual-btn { background: #1d4ed8; color: #fff; border: none; border-radius: 10px; padding: 12px 20px; font-size: .95rem; font-weight: 700; cursor: pointer; }
+.scanner-manual-btn:hover { background: #1e40af; }
+
 /* Ekran kasy — układ jak w kasach samoobsługowych (lista artykułów + kategorie) */
 .pos-layout { display: flex; flex-direction: column; min-height: 100vh; padding-bottom: 0; }
 .pos-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 4px; }
@@ -602,3 +607,357 @@ body {
     0% { transform: rotate(0deg); }
     100% { transform: rotate(360deg); }
 }
+
+/* Klawiatura ekranowa (HUB-343) */
+.osk-modal {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 320px;
+    background: #fff;
+    border: 2px solid #d1d5db;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    z-index: 1050;
+    padding: 16px;
+    box-sizing: border-box;
+}
+
+.osk-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.osk-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #1f2937;
+}
+
+.osk-close {
+    background: none;
+    border: none;
+    color: #6b7280;
+    font-size: 1.25rem;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+}
+
+.osk-close:hover {
+    background: #f3f4f6;
+}
+
+.osk-input {
+    width: 100%;
+    padding: 12px;
+    font-size: 1.1rem;
+    border: 2px solid #d1d5db;
+    border-radius: 8px;
+    outline: none;
+    font-family: inherit;
+    box-sizing: border-box;
+    margin-bottom: 12px;
+    text-align: left;
+}
+
+.osk-row {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    margin-bottom: 6px;
+}
+
+.osk-key {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 44px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #f3f4f6;
+    color: #1f2937;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+}
+
+.osk-row {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 6px;
+}
+
+.osk-btn:active {
+    background: #e5e7eb;
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.osk-btn:active:active {
+    background: #e5e7eb;
+}
+
+.kb-shift.active,
+.kb-shift:active {
+    background: #e5e7eb;
+}
+
+.kb-backspace {
+    font-size: 0.75rem;
+}
+
+/* Receipt-specific styles */
+.receipt-container {
+    max-width: 480px;
+    margin: 0 auto 12px;
+    background: #fff;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.receipt-content {
+    font-family: 'Courier New', monospace;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: #1f2937;
+}
+
+.receipt-header {
+    text-align: center;
+    margin-bottom: 8px;
+}
+
+.receipt-header h2 {
+    margin: 0 0 4px 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #1f2937;
+}
+
+.receipt-header p {
+    margin: 0 0 4px 0;
+    font-size: 0.8rem;
+    color: #6b7280;
+}
+
+.receipt-item-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 3px 0;
+    font-size: 0.85rem;
+    color: #1f2937;
+}
+
+.receipt-item-name {
+    font-weight: 600;
+}
+
+.receipt-item-qty,
+.receipt-item-price {
+    color: #6b7280;
+}
+
+.receipt-divider {
+    border-top: 1px dashed #e5e7eb;
+    margin: 8px 0;
+}
+
+.receipt-summary-row {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: #1f2937;
+    padding-top: 4px;
+}
+
+.receipt-total {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: #1f2937;
+}
+
+.receipt-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.receipt-btn {
+    flex: 1;
+    padding: 10px 16px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.btn-confirm {
+    background: #10b981;
+    color: #fff;
+}
+
+.btn-confirm:hover {
+    background: #059669;
+}
+
+.btn-confirm:active {
+    background: #059669;
+}
+
+.cancel-btn {
+    background: #e2e8f0;
+    color: #374151;
+}
+
+.cancel-btn:hover {
+    background: #e5e7eb;
+}
+
+.modal-btn.confirm:hover {
+    background: #059669;
+}
+
+.modal-btn.cancel:hover {
+    background: #fca5a5;
+}
+
+.modal-btn:active {
+    transform: scale(0.98);
+}
+
+.modal-btn.confirm:active {
+    background: #059669;
+}
+
+.modal-btn.cancel:active {
+    background: #e5e7eb;
+}
+
+/* Admin panel overrides */
+.admin-panel .receipt-modal-content {
+    padding: 20px;
+}
+
+.admin-panel-content {
+    max-width: 800px;
+    margin: 0 auto;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.admin-table th {
+    text-align: left;
+    font-size: 0.85rem;
+    color: #6b7280;
+    font-weight: 600;
+    padding: 10px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.admin-table td {
+    padding: 10px;
+    font-size: 0.9rem;
+    color: #374151;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.admin-table tr:last-child td {
+    border-bottom: none;
+}
+
+.admin-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.admin-btn-delete {
+    background: #ef4444;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+}
+
+.admin-btn-delete:hover {
+    background: #dc2626;
+}
+
+.admin-btn-confirm {
+    background: #10b981;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.admin-btn-confirm:hover {
+    background: #059669;
+}
+
+.admin-btn-confirm:active {
+    background: #059669;
+}
+
+.admin-btn-cancel {
+    background: #e5e7eb;
+    color: #374151;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.admin-btn-cancel:hover {
+    background: #e5e7eb;
+}
+
+.admin-btn-confirm:active {
+    background: #059669;
+}
+
+.admin-btn-cancel:active {
+    background: #e5e7eb;
+}
+
+/* Receipt modal specific styling */
+.receipt-modal-content {
+    max-width: 520px;
+    padding: 24px;
+    border-radius: 16px;
+}
+
+.receipt-demo-notice {
+    margin: -5px 0 16px;
+    padding: 10px 12px;
+    border: 1px solid #d5a900;
+    border-radius: 8px;
+    background: #fff7d6;
+    color: #594800;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+PY

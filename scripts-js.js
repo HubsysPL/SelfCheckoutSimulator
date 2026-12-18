@@ -21,6 +21,66 @@ let voiceTriggerMap = {};
 let barcodeFocusInterval;
 const barcodeInput = document.getElementById('barcodeInput');
 
+// --- Autoryzacja nadzoru pracownika (HUB-350 / HUB-351) ---
+// Zwraca Promise<boolean> — true, gdy PIN pracownika został potwierdzony.
+function requestStaffApproval(action) {
+    return new Promise(resolve => {
+        if (!window.onScreenKeyboard) { resolve(false); return; }
+        const holder = document.createElement('input');
+        holder.type = 'password';
+        holder.id = 'staffApprovalPin';
+        holder.style.display = 'none';
+        document.body.appendChild(holder);
+        window.onScreenKeyboard.open({
+            target: holder,
+            title: action === 'help' ? 'Pomoc — PIN pracownika' : 'Zmiana koszyka — PIN pracownika',
+            digitsOnly: true,
+            maxLength: 8,
+            onSubmit: async value => {
+                holder.remove();
+                try {
+                    const res = await fetch(`${API_URL}/authorize`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ pin: value, action })
+                    });
+                    const result = await res.json();
+                    if (!res.ok || !result.success) {
+                        showAlert(result.message || 'Nieprawidłowy PIN pracownika.', 'error');
+                        resolve(false);
+                        return;
+                    }
+                    resolve(true);
+                } catch (error) {
+                    showAlert('Nie udało się zweryfikować PIN-u.', 'error');
+                    resolve(false);
+                }
+            },
+            onCancel: () => { holder.remove(); resolve(false); }
+        });
+    });
+}
+
+// Pomoc klienta wymaga potwierdzenia PIN-em pracownika; na czas pomocy
+// sprzedaż jest wstrzymana (HUB-350).
+let helpLockActive = false;
+
+async function requestHelp() {
+    if (helpLockActive) {
+        showAlert('Pomoc jest już wyświetlana — zakończ ją, aby wrócić do sprzedaży.', 'info');
+        return;
+    }
+    const approved = await requestStaffApproval('help');
+    if (!approved) return;
+    helpLockActive = true;
+    showAlert('Połączenie z pracownikiem. Obsługa dołączy do kasy.', 'info');
+    try {
+        await pomocPlay();
+    } finally {
+        helpLockActive = false;
+    }
+}
+
 // --- Dźwięki interfejsu (HUB-344) ---
 // Syntezowane krótkie sygnały (jak klikanie w Biedronce/Lidlu) — bez plików audio,
 // więc startują natychmiast i nie blokują UI. Wyłączane w Ustawieniach panelu admina.
@@ -367,6 +427,42 @@ function hideStartScreen() {
     }
 }
 
+// --- Klawiatura ekranowa (HUB-343) ---
+let keyboardContainer = null;
+let keyboardInput = null;
+
+function openKeyboard(input) {
+    keyboardContainer = document.getElementById('keyboard-container');
+    if (!keyboardContainer) {
+        keyboardContainer = document.createElement('div');
+        keyboardContainer.className = 'keyboard-container';
+        document.body.appendChild(keyboardContainer);
+    }
+    keyboardContainer.style.display = 'flex';
+    const inputEl = document.getElementById('keyboard-input');
+    if (inputEl) inputEl.value = input.value || '';
+    keyboardInput = input;
+    keyboardInput.focus();
+}
+
+function closeKeyboard() {
+    const container = document.getElementById('keyboard-container');
+    if (container) container.style.display = 'none';
+    keyboardInput = null;
+}
+
+function pressKey(key) {
+    if (!keyboardInput) return;
+    if (key === '⌫') {
+        keyboardInput.value = keyboardInput.value.slice(0, -1);
+    } else if (key === '✓') {
+        closeKeyboard();
+    } else {
+        keyboardInput.value += key;
+    }
+    keyboardInput.focus();
+}
+
 function showStartScreen() {
     const screen = document.getElementById('startScreen');
     if (screen) {
@@ -463,7 +559,12 @@ function addToCart(product, quantity) {
     showAlert('Dodano: ' + product.name, 'success');
 }
 
-function removeFromCart(index) {
+async function removeFromCart(index) {
+    // Usunięcie pozycji wymaga zatwierdzenia przez pracownika (HUB-351).
+    const item = cart[index];
+    const approved = await requestStaffApproval('cart-remove');
+    if (!approved) return;
+    if (!item) return;
     cart.currentQuote = null;
     cart.splice(index, 1);
     if (cart.length === 0) activeSaleId = null;
@@ -623,6 +724,25 @@ function categoryIcon(category) {
     return '📦';
 }
 
+// Ręczne wpisanie kodu produktu (HUB-349): pole jest niewidoczne,
+// klawiatura ekranowa otwiera się po wyborze kafelka.
+function openManualCodeEntry() {
+    if (!window.onScreenKeyboard) {
+        showAlert('Klawiatura ekranowa nie jest dostępna.', 'error');
+        return;
+    }
+    barcodeInput.value = '';
+    window.onScreenKeyboard.open({
+        target: 'barcodeInput',
+        title: 'Wpisz kod produktu (EAN-13)',
+        digitsOnly: false,
+        maxLength: 32,
+        onChange: value => { barcodeInput.value = value; },
+        onSubmit: () => { scanBarcode(); },
+        onCancel: () => { barcodeInput.value = ''; }
+    });
+}
+
 async function renderCategories() {
     const grid = document.getElementById('categoriesGrid');
     if (!grid) return;
@@ -635,7 +755,11 @@ async function renderCategories() {
                 <span class="category-icon">${categoryIcon(category)}</span>
                 <span>${escapeHtml(category)}</span>
             </button>`).join('');
-        grid.innerHTML = tiles + `
+        grid.innerHTML = `
+            <button class="category-btn" onclick="openManualCodeEntry()">
+                <span class="category-icon">⌨</span>
+                <span>Wpisz kod</span>
+            </button>` + tiles + `
             <button class="category-btn" onclick="showCategory('__all__')">
                 <span class="category-icon">🧾</span>
                 <span>Wszystkie produkty</span>
@@ -771,7 +895,10 @@ function confirmWeight() {
 }
 
 let currentQtyIdx = null;
-function showQuantityModal(idx) {
+async function showQuantityModal(idx) {
+    // Zmiana ilości wymaga zatwierdzenia przez pracownika (HUB-351).
+    const approved = await requestStaffApproval('cart-edit');
+    if (!approved) return;
     currentQtyIdx = idx;
     document.getElementById('quantityProductName').textContent = cart[idx].name;
     document.getElementById('quantityInput').value = cart[idx].quantity;
@@ -896,6 +1023,7 @@ function isValidPolishNip(value) {
 function closePaymentModal() { document.getElementById('paymentModal').classList.remove('show'); }
 
 async function processPayment(method) {
+    if (helpLockActive) { showAlert('Sprzedaż jest wstrzymana do zakończenia pomocy.', 'info'); return; }
     showLoading('paymentLoading', true);
 
     const nipInput = document.getElementById('buyerNipInput');

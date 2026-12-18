@@ -58,6 +58,7 @@
             <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#settings">Ustawienia</button></li>
             <li class="nav-item" data-role-manager><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transactions">Transakcje</button></li>
             <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#announcements">Nagłośnienia</button></li>
+            <li class="nav-item" data-role-admin><button class="nav-link" data-bs-toggle="tab" data-bs-target="#plugins">Wtyczki</button></li>
             <li class="nav-item"><button class="nav-link text-primary fw-bold" data-bs-toggle="tab" data-bs-target="#system">⚙️ System</button></li>
         </ul>
 
@@ -380,6 +381,18 @@ npm start</code></pre>
                         </table>
                     </div>
                 </div>
+            </div>
+
+            <!-- Katalog wtyczek -->
+            <div class="tab-pane fade" id="plugins" data-role-admin>
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h3 class="mb-1">Katalog wtyczek</h3>
+                        <p class="small text-muted mb-0">Moduły rozszerzające kasę. Każda wtyczka ma własny manifest: wersję, wymagane uprawnienia, minimalną wersję aplikacji i sumy kontrolne plików. Wtyczki dołączone do aplikacji są instalowane automatycznie; pozostałe można doinstalować z katalogu.</p>
+                    </div>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="loadPlugins()">Odśwież</button>
+                </div>
+                <div id="pluginsList" class="row g-3"></div>
             </div>
 
             <!-- System -->

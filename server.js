@@ -211,8 +211,8 @@ app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin', 'index.html')));
 app.get('/pos', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/scripts-js.js', (req, res) => res.sendFile(path.join(__dirname, 'scripts-js.js')));
-app.get('/payment-terminal.js', (req, res) => res.sendFile(path.join(__dirname, 'payment-terminal.js')));
-app.get('/on-screen-keyboard.js', (req, res) => res.sendFile(path.join(__dirname, 'on-screen-keyboard.js')));
+app.get('/payment-terminal.js', (req, res) => res.sendFile(path.join(__dirname, 'plugins', 'payment-terminal-simulator', 'payment-terminal.js')));
+app.get('/on-screen-keyboard.js', (req, res) => res.sendFile(path.join(__dirname, 'src', 'js', 'on-screen-keyboard.js')));
 app.get('/announcements.js', (req, res) => res.sendFile(path.join(__dirname, 'announcements.js')));
 app.get('/src/app.css', (req, res) => res.sendFile(path.join(__dirname, 'src', 'app.css')));
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
@@ -302,6 +302,36 @@ async function ensureDirs() {
             changed = true;
         }
         if (changed) await writeJson('employees.json', employees);
+        await bootstrapBundledPlugins();
+}
+
+// Wtyczki dołączone do aplikacji (plugins/<id>/manifest.json z bundled: true) są
+// instalowane i włączane przy pierwszym starcie serwera — katalog w panelu administratora
+// pokazuje je jako „zainstalowane”, a pozostałe jako „dostępne w katalogu”.
+async function bootstrapBundledPlugins() {
+    const state = await readPluginState();
+    let entries = [];
+    try { entries = await fs.readdir(PLUGIN_CATALOG_DIR, { withFileTypes: true }); }
+    catch (error) { return; }
+    let changed = false;
+    for (const entry of entries.filter(item => item.isDirectory())) {
+        const manifest = await readPluginManifest(entry.name);
+        if (!manifest || manifest.bundled !== true) continue;
+        const installedDir = path.join(PLUGIN_INSTALLED_DIR, manifest.id);
+        let installed = false;
+        try { await fs.access(path.join(installedDir, 'manifest.json')); installed = true; } catch (error) { installed = false; }
+        if (!installed) {
+            try {
+                await fs.mkdir(path.dirname(installedDir), { recursive: true });
+                await fs.cp(path.join(PLUGIN_CATALOG_DIR, manifest.id), installedDir, { recursive: true });
+            } catch (error) { continue; }
+        }
+        if (!state[manifest.id]) {
+            state[manifest.id] = { enabled: manifest.defaultEnabled === true, installedAt: new Date().toISOString(), config: {} };
+            changed = true;
+        }
+    }
+    if (changed) await writeJson(PLUGIN_STATE_FILE, state);
 }
 async function readJson(filename) {
     try {
@@ -750,7 +780,7 @@ app.post('/api/announcements/:id/audio', requireAdmin, announcementUpload.single
     await writeJson('announcementList.json', items);
     res.json({ success: true, data: { id, label: item.label, text: item.text, audioUrl: item.audioUrl } });
 });
-app.get('/api/announcements/:id/audio', async (req, res) => {
+app.get('/api/announcements/:id/download', async (req, res) => {
     const id = String(req.params.id || '');
     const files = await fs.readdir(ANNOUNCEMENTS_DIR).catch(() => []);
     const file = files.find(name => name.startsWith(`${id}.`));
@@ -864,6 +894,19 @@ app.post('/api/auth/change-pin', requireEmployee, async (req, res) => {
     issueSession(employee, res, req);
     await recordAudit('employee_pin_changed', req, { employeeId: employee.id });
     res.json({ success: true });
+});
+
+// Jednorazowa autoryzacja PIN-em pracownika — dla operacji wymagających nadzoru
+// (pomoc klienta, zmiana ilości lub usunięcie pozycji w koszyku). HUB-350 / HUB-351.
+app.post('/api/authorize', async (req, res) => {
+    if (!checkPinAttempt(req, res)) return;
+    const { pin, action } = req.body || {};
+    if (typeof pin !== 'string' || !pin) return res.status(400).json({ success: false, message: 'Podaj PIN pracownika.' });
+    const employee = await findEmployeeByPin(pin);
+    if (!employee) return res.status(401).json({ success: false, message: 'Nieprawidłowy PIN pracownika.' });
+    clearPinAttempts(req);
+    await recordAudit('staff_authorized', req, { action: String(action || ''), employeeId: employee.id, employeeName: employee.name });
+    res.json({ success: true, employee: { id: employee.id, name: employee.name, role: employee.role }, action: String(action || '') });
 });
 
 app.post('/api/age-check', async (req, res) => {
@@ -1039,6 +1082,192 @@ app.delete('/api/loyalty-cards/:barcode', requireAdmin, async (req, res) => {
     const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
     await writeJson('loyaltyCards.json', cards.filter(card => card.code !== req.params.barcode));
     res.json({ success: true });
+});
+
+// --- PLUGIN CATALOG ---
+// Katalog wtyżek: manifesty w plugins/<id>/manifest.json, stan instalacji w plugins.json,
+// zainstalowane pliki w DATA_DIR/plugins/<id>. Manifest określa uprawnienia, minimalną
+// wersję aplikacji, pliki (z sumami kontrolnymi) oraz schemat konfiguracji.
+const PLUGIN_CATALOG_DIR = path.join(__dirname, 'plugins');
+const PLUGIN_STATE_FILE = 'plugins.json';
+const PLUGIN_INSTALLED_DIR = path.join(DATA_DIR, 'plugins');
+const ALLOWED_PLUGIN_PERMISSIONS = ['settings:read', 'settings:write', 'transaction:read', 'transaction:write', 'employees:read', 'media:write'];
+
+function compareVersions(left, right) {
+    const a = String(left || '0').split('.').map(Number);
+    const b = String(right || '0').split('.').map(Number);
+    for (let index = 0; index < Math.max(a.length, b.length); index++) {
+        const diff = (a[index] || 0) - (b[index] || 0);
+        if (diff !== 0) return diff > 0 ? 1 : -1;
+    }
+    return 0;
+}
+
+async function readPluginState() {
+    const state = await readJson(PLUGIN_STATE_FILE);
+    return state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+}
+
+async function readPluginManifest(pluginId) {
+    const file = path.join(PLUGIN_CATALOG_DIR, pluginId, 'manifest.json');
+    try {
+        const manifest = JSON.parse(await fs.readFile(file, 'utf8'));
+        return manifest && typeof manifest === 'object' ? manifest : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+async function listPluginCatalog() {
+    const state = await readPluginState();
+    let entries = [];
+    try {
+        entries = await fs.readdir(PLUGIN_CATALOG_DIR, { withFileTypes: true });
+    } catch (error) {
+        entries = [];
+    }
+    const catalog = [];
+    for (const entry of entries.filter(item => item.isDirectory())) {
+        const manifest = await readPluginManifest(entry.name);
+        if (!manifest || !manifest.id) continue;
+        const pluginState = state[manifest.id] || {};
+        const installedDir = path.join(PLUGIN_INSTALLED_DIR, manifest.id);
+        let installed = false;
+        try { await fs.access(path.join(installedDir, 'manifest.json')); installed = true; } catch (error) { installed = false; }
+        catalog.push({
+            id: manifest.id,
+            name: manifest.name || manifest.id,
+            version: manifest.version || '0.0.0',
+            description: manifest.description || '',
+            author: manifest.author || '',
+            license: manifest.license || '',
+            entry: manifest.entry || '',
+            minAppVersion: manifest.minAppVersion || '0.0.0',
+            permissions: Array.isArray(manifest.permissions) ? manifest.permissions : [],
+            configSchema: manifest.config && typeof manifest.config === 'object' ? manifest.config : {},
+            files: manifest.files && typeof manifest.files === 'object' ? manifest.files : {},
+            bundled: manifest.bundled === true,
+            defaultEnabled: manifest.defaultEnabled === true,
+            compatible: compareVersions(VERSION, manifest.minAppVersion || '0.0.0') >= 0,
+            installed,
+            enabled: pluginState.enabled === true,
+            config: pluginState.config && typeof pluginState.config === 'object' ? pluginState.config : {},
+            installedAt: pluginState.installedAt || null
+        });
+    }
+    return catalog.sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+}
+
+async function installPlugin(pluginId, req, res) {
+    const manifest = await readPluginManifest(pluginId);
+    if (!manifest) return res.status(404).json({ success: false, message: 'Nie znaleziono wtyczki w katalogu.' });
+    const permissions = Array.isArray(manifest.permissions) ? manifest.permissions : [];
+    const unknown = permissions.filter(permission => !ALLOWED_PLUGIN_PERMISSIONS.includes(permission));
+    if (unknown.length) return res.status(400).json({ success: false, message: `Wtyczka prosi o nieznane uprawnienia: ${unknown.join(', ')}.` });
+    if (compareVersions(VERSION, manifest.minAppVersion || '0.0.0') < 0) {
+        return res.status(409).json({ success: false, message: `Wtyczka wymaga wersji ${manifest.minAppVersion} albo nowszej (aplikacja: ${VERSION}).` });
+    }
+    const sourceDir = path.join(PLUGIN_CATALOG_DIR, manifest.id);
+    const targetDir = path.join(PLUGIN_INSTALLED_DIR, manifest.id);
+    try {
+        await fs.rm(targetDir, { recursive: true, force: true });
+        await fs.mkdir(path.dirname(targetDir), { recursive: true });
+        await fs.cp(sourceDir, targetDir, { recursive: true });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: `Nie udało się zainstalować wtyczki: ${error.message}` });
+    }
+    for (const [file, expected] of Object.entries(manifest.files || {})) {
+        const filePath = path.join(targetDir, file);
+        try {
+            const digest = `sha256:${crypto.createHash('sha256').update(await fs.readFile(filePath)).digest('hex')}`;
+            if (digest !== expected) {
+                await fs.rm(targetDir, { recursive: true, force: true });
+                return res.status(500).json({ success: false, message: `Weryfikacja pliku ${file} nie powiodła się — wtyczka nie została zainstalowana.` });
+            }
+        } catch (error) {
+            await fs.rm(targetDir, { recursive: true, force: true });
+            return res.status(500).json({ success: false, message: `Brak pliku ${file} w paczce wtyczki.` });
+        }
+    }
+    const state = await readPluginState();
+    state[manifest.id] = {
+        enabled: state[manifest.id]?.enabled === true || manifest.defaultEnabled === true,
+        installedAt: new Date().toISOString(),
+        config: state[manifest.id]?.config && typeof state[manifest.id].config === 'object' ? state[manifest.id].config : {}
+    };
+    if (!await writeJson(PLUGIN_STATE_FILE, state)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać stanu wtyczek.' });
+    await recordAudit('plugin_installed', req, { pluginId: manifest.id, version: manifest.version });
+    res.json({ success: true, plugin: manifest.id });
+}
+
+app.get('/api/plugins', requireAdmin, async (req, res) => {
+    res.json({ data: await listPluginCatalog(), version: VERSION, permissions: ALLOWED_PLUGIN_PERMISSIONS });
+});
+app.post('/api/plugins/:id/install', requireAdmin, async (req, res) => {
+    await installPlugin(req.params.id, req, res);
+});
+app.post('/api/plugins/:id/enable', requireAdmin, async (req, res) => {
+    const manifest = await readPluginManifest(req.params.id);
+    if (!manifest) return res.status(404).json({ success: false, message: 'Nie znaleziono wtyczki w katalogu.' });
+    const state = await readPluginState();
+    const installedDir = path.join(PLUGIN_INSTALLED_DIR, manifest.id);
+    try { await fs.access(path.join(installedDir, 'manifest.json')); }
+    catch (error) { return res.status(409).json({ success: false, message: 'Wtyczka nie jest zainstalowana.' }); }
+    state[manifest.id] = { ...(state[manifest.id] || {}), enabled: true };
+    if (!await writeJson(PLUGIN_STATE_FILE, state)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać stanu wtyczek.' });
+    await recordAudit('plugin_enabled', req, { pluginId: manifest.id });
+    res.json({ success: true });
+});
+app.post('/api/plugins/:id/disable', requireAdmin, async (req, res) => {
+    const state = await readPluginState();
+    if (!state[req.params.id]) return res.status(404).json({ success: false, message: 'Wtyczka nie jest zainstalowana.' });
+    state[req.params.id] = { ...state[req.params.id], enabled: false };
+    if (!await writeJson(PLUGIN_STATE_FILE, state)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać stanu wtyczek.' });
+    await recordAudit('plugin_disabled', req, { pluginId: req.params.id });
+    res.json({ success: true });
+});
+app.patch('/api/plugins/:id/config', requireAdmin, async (req, res) => {
+    const manifest = await readPluginManifest(req.params.id);
+    if (!manifest) return res.status(404).json({ success: false, message: 'Nie znaleziono wtyczki w katalogu.' });
+    const state = await readPluginState();
+    if (!state[req.params.id]) return res.status(409).json({ success: false, message: 'Wtyczka nie jest zainstalowana.' });
+    const schema = manifest.config && typeof manifest.config === 'object' ? manifest.config : {};
+    const config = {};
+    for (const [key, definition] of Object.entries(schema)) {
+        const value = req.body?.[key] !== undefined ? req.body[key] : (state[req.params.id].config?.[key] ?? definition.default);
+        if (definition.type === 'enum' && !definition.options.includes(value)) {
+            return res.status(400).json({ success: false, message: `Nieprawidłowa wartość ${key}.` });
+        }
+        config[key] = value;
+    }
+    state[req.params.id] = { ...state[req.params.id], config };
+    if (!await writeJson(PLUGIN_STATE_FILE, state)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać konfiguracji wtyczki.' });
+    await recordAudit('plugin_configured', req, { pluginId: req.params.id });
+    res.json({ success: true, config });
+});
+app.delete('/api/plugins/:id', requireAdmin, async (req, res) => {
+    const state = await readPluginState();
+    const targetDir = path.join(PLUGIN_INSTALLED_DIR, req.params.id);
+    await fs.rm(targetDir, { recursive: true, force: true });
+    delete state[req.params.id];
+    if (!await writeJson(PLUGIN_STATE_FILE, state)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać stanu wtyczek.' });
+    await recordAudit('plugin_uninstalled', req, { pluginId: req.params.id });
+    res.json({ success: true });
+});
+// Pliki zainstalowanej wtyczki — dla klienta POS.
+app.get('/api/plugins/:id/download', async (req, res) => {
+    const pluginId = String(req.params.id || '');
+    const fileName = String(req.query.file || '');
+    if (!/^[A-Za-z0-9._-]+$/.test(pluginId) || !fileName || !/^[A-Za-z0-9._-]+$/.test(fileName)) {
+        return res.status(400).sendStatus(404);
+    }
+    const filePath = path.join(PLUGIN_INSTALLED_DIR, pluginId, fileName);
+    try {
+        await fs.access(filePath);
+        res.sendFile(filePath);
+    } catch (error) {
+        return res.status(404).sendStatus(404);
+    }
 });
 
 // --- SETTINGS & EMPLOYEES ---

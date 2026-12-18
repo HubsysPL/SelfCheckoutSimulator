@@ -52,7 +52,7 @@
                 </div>
             </div>
             <div class="pos-header-actions">
-                <button class="pos-header-btn" onclick="pomocPlay()">❓ Pomoc</button>
+                <button class="pos-header-btn" onclick="requestHelp()">❓ Pomoc</button>
                 <button class="pos-header-btn" id="adminLink" onclick="window.location.href='/admin'">Panel administracyjny</button>
             </div>
         </header>
@@ -62,12 +62,13 @@
             <img id="activeBanner" src="" class="promo-banner" style="display: none;">
         </div>
 
-        <!-- Skaner -->
+        <!-- Skaner: pole kodu jest niewidoczne (jak w kasach samoobsługowych),
+             wpisanie kodu ręcznie odbywa się przez kafelek „Wpisz kod” (HUB-349) -->
         <div class="scanner-section">
             <div class="scanner-icon">📷</div>
             <div><strong>Zeskanuj kod kreskowy lub wybierz produkt</strong></div>
-            <input type="text" class="scanner-input" id="barcodeInput"
-                   placeholder="Zeskanuj lub wpisz kod kreskowy...">
+            <button type="button" class="scanner-manual-btn" onclick="openManualCodeEntry()">⌨ Wpisz kod</button>
+            <input type="text" class="scanner-input scanner-input-hidden" id="barcodeInput" tabindex="-1" aria-hidden="true">
         </div>
 
         <div class="loading" id="scanLoading">
@@ -219,6 +220,5 @@
     <script src="announcements.js"></script>
     <script src="on-screen-keyboard.js"></script>
     <script src="payment-terminal.js"></script>
-    <script src="scripts-js.js"></script>
 </body>
 </html>
