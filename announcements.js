@@ -28,8 +28,9 @@
             enabled: false,
             music: true,
             musicVariant: 'auto',
-            musicVolume: 0.5,
+            musicVolume: 0.25,
             announcementsEnabled: false,
+            announcementVolume: 0.9,
             announcementIntervalMinutes: 30,
             announcementIds: []
         },
@@ -102,6 +103,10 @@
     function startMusic() {
         stopMusic();
         if (!state.config.enabled || !state.config.music) return;
+        // Web Audio startuje dopiero po interakcji użytkownika — inaczej kontekst
+        // jest wstrzymany (suspended) i nic nie słychać (HUB-346).
+        const ctx = getContext();
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
         const variant = MUSIC_VARIANTS[resolveVariant()] || MUSIC_VARIANTS.daytime;
         playMusicStep(variant);
         state.musicTimer = setInterval(() => {
@@ -128,7 +133,7 @@
         state.announcementIndex = (state.announcementIndex + 1) % Math.max(queue.length, 1);
         if (!item.audioUrl) return;
         const audio = new Audio(item.audioUrl);
-        audio.volume = Math.min(1, Math.max(0, state.config.musicVolume ?? 0.5));
+        audio.volume = Math.min(1, Math.max(0, state.config.announcementVolume ?? 0.9));
         audio.play().catch(() => {});
         state.currentAudio = audio;
     }
@@ -162,15 +167,38 @@
         }
     }
 
+    let firstGestureBound = false;
+    function bindFirstGesture() {
+        if (firstGestureBound) return;
+        firstGestureBound = true;
+        const unlock = () => {
+            const ctx = getContext();
+            if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+            startMusic();
+            startAnnouncements();
+            document.removeEventListener('pointerdown', unlock);
+            document.removeEventListener('keydown', unlock);
+        };
+        document.addEventListener('pointerdown', unlock);
+        document.addEventListener('keydown', unlock);
+    }
+
     async function init() {
         await loadConfig();
         await loadAnnouncements();
-        startMusic();
-        startAnnouncements();
+        bindFirstGesture();
+        // Kontekst audio wymaga gestu użytkownika — jeśli jest już aktywny, startujemy od razu.
+        const ctx = getContext();
+        if (ctx && ctx.state === 'running') {
+            startMusic();
+            startAnnouncements();
+        }
     }
 
     function setConfig(config) {
         state.config = { ...state.config, ...(config || {}) };
+        const ctx = getContext();
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
         startMusic();
         startAnnouncements();
     }

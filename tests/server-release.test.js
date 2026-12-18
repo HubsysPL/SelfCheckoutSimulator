@@ -126,6 +126,43 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal(repoDetail.data.data.receiptCode, createdCode, 'stored transaction keeps its receipt code');
     for (const feature of ['transactionsTableBody', 'transactionsPosFilter', 'transactionsCodeFilter', 'transactionDetailModal']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
 
+    // HUB-344: każde kliknięcie wydaje dźwięk, ton zależy od miejsca.
+    for (const feature of ['bindUiSoundHandler', 'uiSoundForElement', 'UI_SOUND_BY_SELECTOR']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
+    for (const tone of ['tap', 'select', 'add', 'remove', 'error', 'success', 'nav', 'back', 'warn']) {
+        assert.ok(posScript.includes(`${tone}:`), `ui sound ${tone} is defined`);
+    }
+    assert.ok(posScript.includes(".numpad-btn', 'tap'"), 'numpad uses the tap tone');
+    assert.ok(posScript.includes(".payment-btn', 'select'"), 'payment buttons use the select tone');
+
+    // HUB-342: pola do wpisywania bez tła i obramowania — tylko treść.
+    const appCss = await (await request('/src/app.css')).text();
+    assert.ok(appCss.includes('.field-plain'), 'plain field style is defined');
+    assert.ok(/\.weight-input\s*\{[^}]*background:\s*transparent/s.test(appCss), 'weight input has transparent background');
+    for (const field of ['buyerNipInput', 'ageCheckPin', 'blikInput']) {
+        assert.ok(posScript.includes(`${field}" type`) || posScript.includes(`id="${field}"`), `field ${field} exists`);
+    }
+    assert.ok(posScript.includes('field-plain'), 'POS fields use the plain style');
+
+    // HUB-345: spójny odstęp pionowy między kartami w kolumnie panelu.
+    assert.ok(adminMarkupNetwork.includes('.card + .card'), 'admin panel spaces cards consistently');
+    assert.ok(adminMarkupNetwork.includes('paymentTerminalScenarioField'), 'admin panel shows the terminal scenario picker');
+
+    // HUB-340: emulator terminala — autozapis przełącznika i widoczny stan w POS.
+    assert.ok(adminMarkupNetwork.includes('autosaveTerminalEmulator'), 'admin panel autosaves the terminal emulator switch');
+    assert.ok(posScript.includes('paymentTerminalEmulator'), 'POS reads the terminal emulator setting');
+    assert.ok(posScript.includes('Terminal płatniczy (symulator)'), 'POS shows the simulator hint in the payment modal');
+
+    // HUB-346: muzyka startuje po geście użytkownika, komunikaty mają własną głośność.
+    const announcementsJs = await (await request('/announcements.js')).text();
+    for (const feature of ['bindFirstGesture', 'announcementVolume', 'musicVolume', 'playNextAnnouncement']) {
+        assert.ok(announcementsJs.includes(feature), `announcements module includes ${feature}`);
+    }
+    const announcementConfig = await json('/api/announcements/config', { cookie: admin.cookie });
+    assert.equal(announcementConfig.response.status, 200, 'announcement config can be read');
+    assert.ok('announcementVolume' in announcementConfig.data.data, 'announcement config has a separate volume for messages');
+    assert.ok(adminMarkupNetwork.includes('announcementMessageVolume'), 'admin panel exposes the message volume');
+    assert.ok(adminMarkupNetwork.includes('data-pick-audio'), 'admin panel can upload announcement recordings');
+
     // HUB-339: emulator terminala płatniczego — moduł, scenariusze i neutralność.
     assert.equal((await request('/payment-terminal.js')).status, 200, 'payment terminal emulator module is served');
     const terminalModule = await (await request('/payment-terminal.js')).text();

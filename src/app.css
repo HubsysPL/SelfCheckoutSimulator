@@ -406,31 +406,51 @@ body {
 .numpad-btn:active { background: #ddd; transform: scale(0.97); }
 
 /* Pole odczytu ilości / wagi (HUB-342) */
+/* Pola do wpisywania — bez tła i obramowania, widoczna tylko treść (HUB-342).
+   Styl zgodny z kasami samoobsługowymi: kursor skupia się na wartości. */
 .weight-input {
     display: block;
     width: 100%;
     box-sizing: border-box;
-    margin: 12px 0 4px;
-    padding: 18px 20px;
-    border: 2px solid #d5d9de;
-    border-radius: 14px;
-    background: #f6f7f9;
+    margin: 10px 0 4px;
+    padding: 10px 4px;
+    border: none;
+    border-bottom: 1px solid transparent;
+    border-radius: 0;
+    background: transparent;
     color: #1b1f24;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 2.6rem;
     font-weight: 700;
-    line-height: 1.1;
+    line-height: 1.15;
     text-align: center;
     letter-spacing: 0.02em;
-    min-height: 76px;
+    min-height: 64px;
+    transition: border-color .15s ease;
 }
 .weight-input:focus {
     outline: none;
-    border-color: #2f7d32;
-    background: #fff;
-    box-shadow: 0 0 0 4px rgba(47, 125, 50, 0.12);
+    border-bottom-color: #2f7d32;
+    background: transparent;
+    box-shadow: none;
 }
-.weight-input::placeholder { color: #b6bcc4; font-weight: 600; }
+.weight-input::placeholder { color: #c3c8cf; font-weight: 600; }
+.weight-input:read-only { cursor: pointer; }
+.field-plain {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    font-size: 1.6rem !important;
+    font-weight: 700 !important;
+    text-align: center !important;
+    color: #1b1f24 !important;
+}
+.field-plain:focus {
+    outline: none;
+    border-bottom: 2px solid #2f7d32 !important;
+}
 .weight-unit {
     margin: 6px 0 0;
     color: #6b7280;

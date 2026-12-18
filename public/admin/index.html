@@ -8,6 +8,8 @@
     <style>
         body { padding: 20px; background: #f8f9fa; }
         .tab-content { background: white; padding: 20px; border: 1px solid #dee2e6; border-top: none; border-radius: 0 0 10px 10px; }
+        /* Spójny odstęp pionowy między kartami w kolumnie (HUB-345) */
+        .tab-pane .row > [class*="col-"] > .card + .card { margin-top: 20px; }
         .logo-preview { max-width: 150px; border: 1px solid #ddd; padding: 5px; margin-top: 10px; }
         
         /* Login Overlay */
@@ -298,8 +300,11 @@ npm start</code></pre>
                                 <option value="festive">Sylwester</option>
                             </select>
                             <div class="form-text mb-3">W wariancie automatycznym muzyka dobierana jest do pory dnia i okazji (święta, Nowy Rok, Wielkanoc, Halloween, Walentynki, 1 września, Mikołajki). Muzyka jest generowana w aplikacji — nie wymaga plików ani licencji; własne nagrania (CC) można dodać jako komunikaty.</div>
-                            <label class="form-label">Głośność</label>
-                            <input type="range" class="form-range mb-3" id="announcementVolume" min="0" max="1" step="0.05">
+                            <label class="form-label">Głośność muzyki</label>
+                            <input type="range" class="form-range mb-2" id="announcementVolume" min="0" max="1" step="0.05">
+                            <label class="form-label">Głośność komunikatów</label>
+                            <input type="range" class="form-range mb-3" id="announcementMessageVolume" min="0" max="1" step="0.05">
+                            <div class="form-text mb-3">Muzyka jest tłem — powinna być cicha. Komunikaty (np. „kierownik proszony na linię kas”) mają być słyszalne i odtwarzają się głośno.</div>
                             <div class="form-check form-switch mb-2">
                                 <input class="form-check-input" type="checkbox" id="announcementMessagesEnabled">
                                 <label class="form-check-label" for="announcementMessagesEnabled">Odtwarzaj komunikaty</label>
@@ -1333,9 +1338,12 @@ npm start</code></pre>
                     return null;
                 }
 
-                document.getElementById('settingPaymentTerminalEmulator').addEventListener('change', event => {
+                document.getElementById('settingPaymentTerminalEmulator').addEventListener('change', async event => {
                     document.getElementById('paymentTerminalScenarioField').style.display = event.target.checked ? '' : 'none';
+                    // Autozapis: emulator włącza się od razu, bez osobnego klikania „Zapisz” (HUB-340).
+                    await autosaveTerminalEmulator();
                 });
+                document.getElementById('settingPaymentTerminalScenario').addEventListener('change', autosaveTerminalEmulator);
 
                 // --- Nagłośnienia (HUB-346) ---
         async function loadAnnouncementConfig() {
@@ -1345,7 +1353,8 @@ npm start</code></pre>
             document.getElementById('announcementEnabled').checked = config.enabled === true;
             document.getElementById('announcementMusicEnabled').checked = config.music !== false;
             document.getElementById('announcementMusicVariant').value = config.musicVariant || 'auto';
-            document.getElementById('announcementVolume').value = config.musicVolume ?? 0.5;
+            document.getElementById('announcementVolume').value = config.musicVolume ?? 0.25;
+            document.getElementById('announcementMessageVolume').value = config.announcementVolume ?? 0.9;
             document.getElementById('announcementMessagesEnabled').checked = config.announcementsEnabled === true;
             document.getElementById('announcementInterval').value = config.announcementIntervalMinutes ?? 30;
             await loadAnnouncementsList();
@@ -1357,6 +1366,7 @@ npm start</code></pre>
                 music: document.getElementById('announcementMusicEnabled').checked,
                 musicVariant: document.getElementById('announcementMusicVariant').value,
                 musicVolume: Number(document.getElementById('announcementVolume').value),
+                announcementVolume: Number(document.getElementById('announcementMessageVolume').value),
                 announcementsEnabled: document.getElementById('announcementMessagesEnabled').checked,
                 announcementIntervalMinutes: Number(document.getElementById('announcementInterval').value),
                 announcementIds: announcementSelection
@@ -1379,10 +1389,10 @@ npm start</code></pre>
                         ${item.text ? `<div class="text-muted">${escapeHtml(item.text)}</div>` : ''}
                         ${item.audioUrl ? '<span class="badge bg-success">nagranie</span>' : '<span class="badge bg-secondary">bez nagrania</span>'}
                     </div>
-                    <div class="d-flex gap-1">
+                    <div class="d-flex gap-1 align-items-center">
                         <input class="form-check-input" type="checkbox" title="Odtwarzaj" data-announce-id="${escapeHtml(item.id)}" ${announcementSelection.includes(item.id) ? 'checked' : ''}>
-                        <label class="btn btn-outline-secondary btn-sm mb-0">Wgraj</label>
-                        <input type="file" accept="audio/*" class="d-none" data-audio-for="${escapeHtml(item.id)}">
+                        <button type="button" class="btn btn-outline-secondary btn-sm mb-0" data-pick-audio="${escapeHtml(item.id)}">Wgraj nagranie</button>
+                        <input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" class="d-none" id="audioFor-${escapeHtml(item.id)}" data-audio-for="${escapeHtml(item.id)}">
                         <button class="btn btn-danger btn-sm" data-delete-announcement="${escapeHtml(item.id)}">Usuń</button>
                     </div>
                 </div>`).join('') : '<div class="text-muted">Brak komunikatów.</div>';
@@ -1391,6 +1401,12 @@ npm start</code></pre>
                     const id = box.dataset.announceId;
                     if (box.checked) { if (!announcementSelection.includes(id)) announcementSelection.push(id); }
                     else announcementSelection = announcementSelection.filter(item => item !== id);
+                });
+            });
+            document.getElementById('announcementsList').querySelectorAll('[data-pick-audio]').forEach(button => {
+                button.addEventListener('click', () => {
+                    const input = document.getElementById(`audioFor-${button.dataset.pickAudio}`);
+                    if (input) input.click();
                 });
             });
             document.getElementById('announcementsList').querySelectorAll('[data-audio-for]').forEach(input => {
@@ -1464,18 +1480,31 @@ npm start</code></pre>
                     }
                 }
         
-                async function saveSettings() {
-                    const data = {
-                        storeName: document.getElementById('settingStoreName').value,
-                        nip: document.getElementById('settingNip').value,
-                        address: document.getElementById('settingAddress').value,
-                        currency: document.getElementById('settingCurrency').value,
-                        defaultVat: document.getElementById('settingDefaultVat').value,
-                        uiSounds: document.getElementById('settingUiSounds').checked,
-                        paymentTerminalEmulator: document.getElementById('settingPaymentTerminalEmulator').checked,
-                        paymentTerminalScenario: document.getElementById('settingPaymentTerminalScenario').value,
-                        logoPath: document.getElementById('currentLogoPreview').src.split('?')[0].replace(window.location.origin, '')
-                    };
+                function readSettingsForm() {
+            return {
+                storeName: document.getElementById('settingStoreName').value,
+                nip: document.getElementById('settingNip').value,
+                address: document.getElementById('settingAddress').value,
+                currency: document.getElementById('settingCurrency').value,
+                defaultVat: document.getElementById('settingDefaultVat').value,
+                uiSounds: document.getElementById('settingUiSounds').checked,
+                paymentTerminalEmulator: document.getElementById('settingPaymentTerminalEmulator').checked,
+                paymentTerminalScenario: document.getElementById('settingPaymentTerminalScenario').value,
+                logoPath: document.getElementById('currentLogoPreview').src.split('?')[0].replace(window.location.origin, '')
+            };
+        }
+
+        async function autosaveTerminalEmulator() {
+            const res = await fetch(`${API_URL}/settings`, {
+                method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(readSettingsForm())
+            });
+            if (!res.ok) { const result = await res.json(); alert(result.message || 'Nie udało się zapisać ustawienia emulatora.'); return; }
+            const enabled = document.getElementById('settingPaymentTerminalEmulator').checked;
+            alert('Emulator terminala: ' + (enabled ? 'WŁĄCZONY' : 'wyłączony') + '.\n\nUstawienie jest zapisane. Kasa pobiera je przy starcie — jeśli POS już pracował, uruchom go ponownie.');
+        }
+
+        async function saveSettings() {
+                        const data = readSettingsForm();
                     await fetch(`${API_URL}/settings`, {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},

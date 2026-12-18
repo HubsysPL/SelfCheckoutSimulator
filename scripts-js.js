@@ -30,8 +30,38 @@ const UI_SOUNDS = {
     add:     { freq: 660,  duration: 0.060, gain: 0.11, type: 'triangle', slide: 1.6 },
     remove:  { freq: 520,  duration: 0.090, gain: 0.10, type: 'triangle', slide: 0.62 },
     error:   { freq: 240,  duration: 0.150, gain: 0.12, type: 'square' },
-    success: { freq: 700,  duration: 0.060, gain: 0.11, type: 'triangle', slide: 1.3, second: { freq: 1040, delay: 0.075 } }
+    success: { freq: 700,  duration: 0.060, gain: 0.11, type: 'triangle', slide: 1.3, second: { freq: 1040, delay: 0.075 } },
+    nav:     { freq: 980,  duration: 0.045, gain: 0.09, type: 'sine', slide: 1.15 },
+    back:    { freq: 620,  duration: 0.060, gain: 0.09, type: 'sine', slide: 0.78 },
+    warn:    { freq: 420,  duration: 0.120, gain: 0.10, type: 'square', slide: 0.9 },
+    page:    { freq: 1500, duration: 0.025, gain: 0.08, type: 'sine' }
 };
+
+// Każde kliknięcie w interfejsie wydaje dźwięk; ton zależy od miejsca (HUB-344).
+const UI_SOUND_BY_SELECTOR = [
+    ['.numpad-btn', 'tap'],
+    ['.payment-btn', 'select'],
+    ['.modal-btn.confirm', 'success'],
+    ['.modal-btn.cancel', 'back'],
+    ['.remove-btn', 'remove'],
+    ['.btn-danger', 'remove'],
+    ['.btn-success', 'success'],
+    ['.btn-warning', 'warn'],
+    ['.btn-outline-primary', 'select'],
+    ['.btn-primary', 'select'],
+    ['.product-card', 'add'],
+    ['.category-btn', 'nav'],
+    ['.modal-close', 'back'],
+    ['.scanner-input', 'page']
+];
+
+function uiSoundForElement(element) {
+    if (!element || !element.closest) return 'tap';
+    for (const [selector, sound] of UI_SOUND_BY_SELECTOR) {
+        if (element.matches(selector) || element.closest(selector)) return sound;
+    }
+    return 'tap';
+}
 
 let uiAudioContext = null;
 let uiSoundsEnabled = true;
@@ -63,6 +93,20 @@ function playUiTone(ctx, spec, startAt) {
     gain.connect(ctx.destination);
     oscillator.start(startAt);
     oscillator.stop(startAt + spec.duration + 0.02);
+}
+
+// Delegat zdarzeń: każde kliknięcie w POS wydaje dźwięk (HUB-344).
+let uiSoundHandlerBound = false;
+function bindUiSoundHandler() {
+    if (uiSoundHandlerBound) return;
+    uiSoundHandlerBound = true;
+    document.addEventListener('click', event => {
+        const element = event.target instanceof Element ? event.target : null;
+        if (!element) return;
+        if (element.closest('[data-no-sound]')) return;
+        if (element.id === 'barcodeInput') return;
+        playUiSound(uiSoundForElement(element));
+    }, true);
 }
 
 function playUiSound(kind) {
@@ -97,6 +141,7 @@ let banners = [];
 let currentBannerIdx = 0;
 
 async function init() {
+    bindUiSoundHandler();
     const versionPromise = window.desktopAPI?.getVersion?.();
     versionPromise?.then(version => { posVersion = version; }).catch(() => {});
     await loadSettings();
@@ -307,7 +352,6 @@ async function loadSettings() {
 // --- Start Screen Logic ---
 
 function hideStartScreen() {
-    playUiSound('select');
     if (updateRequested) { beginManagedUpdate(); return; }
     const screen = document.getElementById('startScreen');
     if (screen) {
@@ -413,7 +457,6 @@ function addToCart(product, quantity) {
     }
 
     updateDisplay();
-    playUiSound('add');
     showAlert('Dodano: ' + product.name, 'success');
 }
 
@@ -422,7 +465,6 @@ function removeFromCart(index) {
     cart.splice(index, 1);
     if (cart.length === 0) activeSaleId = null;
     updateDisplay();
-    playUiSound('remove');
     if (updateRequested && cart.length === 0) beginManagedUpdate();
 }
 
@@ -672,9 +714,8 @@ function appendToWeight(v) {
     const input = document.getElementById('weightInput');
     if ((v === ',' || v === '.') && (input.value.includes(',') || input.value.includes('.'))) return;
     input.value += v; 
-    playUiSound('tap');
 }
-function clearWeight() { document.getElementById('weightInput').value = ''; playUiSound('remove'); }
+function clearWeight() { document.getElementById('weightInput').value = ''; }
 function cancelWeight() { 
     document.getElementById('weightModal').classList.remove('show'); 
     currentWeightProduct = null;
@@ -700,8 +741,8 @@ function showQuantityModal(idx) {
     document.getElementById('quantityModal').classList.add('show');
     playVoiceEvent('quantity-required');
 }
-function appendToQuantity(v) { document.getElementById('quantityInput').value += v; playUiSound('tap'); }
-function clearQuantity() { document.getElementById('quantityInput').value = ''; playUiSound('remove'); }
+function appendToQuantity(v) { document.getElementById('quantityInput').value += v; }
+function clearQuantity() { document.getElementById('quantityInput').value = ''; }
 function cancelQuantity() { document.getElementById('quantityModal').classList.remove('show'); }
 function confirmQuantity() {
     const val = document.getElementById('quantityInput').value.replace(',', '.');
@@ -742,8 +783,9 @@ async function showPaymentModal() {
             <h2 style="margin-bottom: 10px;">Wybierz metodę płatności</h2>
             <div class="total-amount" style="margin: 10px 0 30px 0; font-size: 3rem; color: #28a745; font-weight: 800;">${total.toFixed(2)} zł</div>
 
+            ${window.terminalEmulator && window.terminalEmulator.isEnabled() ? '<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #2f7d32;border-radius:8px;background:#f1f8f2;font-size:.85rem;color:#2f7d32"><strong>Terminal płatniczy (symulator)</strong> — aktywny</div>' : ''}
             <label style="display:block;text-align:left;margin:0 0 8px"><input type="checkbox" id="buyerNipEnabled" onchange="toggleBuyerNip()"> Dodaj NIP nabywcy</label>
-            <input id="buyerNipInput" type="text" inputmode="numeric" maxlength="10" placeholder="10 cyfr NIP" oninput="buyerNipDraft=this.value" onfocus="openBuyerNipKeyboard()" readonly style="display:none;width:100%;padding:16px;margin-bottom:16px;border:2px solid #d5d9de;border-radius:14px;font-size:1.3rem;font-weight:700;letter-spacing:0.12em;text-align:center;background:#f6f7f9">
+            <input id="buyerNipInput" type="text" inputmode="numeric" maxlength="10" placeholder="10 cyfr NIP" oninput="buyerNipDraft=this.value" onfocus="openBuyerNipKeyboard()" readonly class="field-plain" style="display:none;width:100%;margin-bottom:16px;letter-spacing:0.12em">
             
             <div class="payment-methods">
                 <button class="payment-btn cash" onclick="processPayment('GOTÓWKA')">
@@ -771,7 +813,7 @@ function showAgeVerification(item) {
             <p>Pracownik sklepu: sprawdź wiek klienta i wpisz własny PIN.</p>
             <div style="font-size:1.2rem;font-weight:bold;margin:20px 0">${escapeHtml(item.name)}</div>
             <label for="ageCheckPin">PIN pracownika</label>
-            <input id="ageCheckPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" onfocus="openAgeCheckKeyboard()" readonly placeholder="Dotknij, aby wpisać PIN" style="width:100%;padding:16px;font-size:1.4rem;text-align:center;letter-spacing:8px">
+            <input id="ageCheckPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" onfocus="openAgeCheckKeyboard()" readonly placeholder="Dotknij, aby wpisać PIN" class="field-plain" style="width:100%;letter-spacing:8px">
             <div id="ageCheckError" style="color:#dc3545;margin-top:8px"></div>
             <button class="modal-btn confirm" onclick="confirmAgeCheck('${item.barcode}')" style="width:100%;margin-top:16px">Potwierdź wiek</button>
             <button class="modal-btn cancel" onclick="closePaymentModal()" style="width:100%;margin-top:8px">Anuluj płatność</button>
@@ -815,7 +857,6 @@ function isValidPolishNip(value) {
 function closePaymentModal() { document.getElementById('paymentModal').classList.remove('show'); }
 
 async function processPayment(method) {
-    playUiSound('select');
     showLoading('paymentLoading', true);
 
     const nipInput = document.getElementById('buyerNipInput');
@@ -897,7 +938,7 @@ function showBlikInput() {
     modal.innerHTML = `
         <div class="payment-modal-content">
             <h3>Płatność BLIK</h3>
-            <input type="text" id="blikInput" class="blik-input" maxlength="6" placeholder="000 000" readonly>
+            <input type="text" id="blikInput" class="blik-input field-plain" maxlength="6" placeholder="000 000" readonly>
             <div class="numpad">
                 ${[1,2,3,4,5,6,7,8,9].map(n => `<button class="numpad-btn" onclick="appendToBlik('${n}')">${n}</button>`).join('')}
                 <button class="numpad-btn" onclick="clearBlik()">C</button>
@@ -1003,7 +1044,6 @@ function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardC
 }
 
 function closeReceiptModal() {
-    playUiSound('success');
     document.getElementById('receiptModal').classList.remove('show');
     showStartScreen();
     if (updateRequested) beginManagedUpdate();

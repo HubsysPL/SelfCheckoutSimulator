@@ -687,8 +687,9 @@ const DEFAULT_ANNOUNCEMENT_CONFIG = {
     enabled: false,
     music: true,
     musicVariant: 'auto',
-    musicVolume: 0.5,
+    musicVolume: 0.25,
     announcementsEnabled: false,
+    announcementVolume: 0.9,
     announcementIntervalMinutes: 30,
     announcementIds: []
 };
@@ -697,7 +698,8 @@ function normalizeAnnouncementConfig(raw) {
     config.enabled = config.enabled === true;
     config.music = config.music !== false;
     config.musicVariant = ANNOUNCEMENT_VARIANTS.includes(config.musicVariant) ? config.musicVariant : 'auto';
-    config.musicVolume = Math.min(1, Math.max(0, Number(config.musicVolume ?? 0.5)));
+    config.musicVolume = Math.min(1, Math.max(0, Number(config.musicVolume ?? 0.25)));
+    config.announcementVolume = Math.min(1, Math.max(0, Number(config.announcementVolume ?? 0.9)));
     config.announcementsEnabled = config.announcementsEnabled === true;
     config.announcementIntervalMinutes = Math.min(240, Math.max(1, Number(config.announcementIntervalMinutes) || 30));
     config.announcementIds = Array.isArray(config.announcementIds) ? config.announcementIds.map(String) : [];
