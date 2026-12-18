@@ -62,8 +62,8 @@ jobs:
         run: |
           SERVER_VERSION=$(node -p "require('./package.json').version")
           mkdir -p server-bundle dist
-          cp package.json package-lock.json server.js server-update-helper.js index.html scripts-js.js server-bundle/
-          cp -r assets public src node_modules server-bundle/
+          cp package.json package-lock.json server.js server-update-helper.js index.html scripts-js.js announcements.js server-bundle/
+          cp -r assets public src plugins node_modules server-bundle/
           (cd server-bundle && zip -qr "../dist/SelfCheckoutServer-${SERVER_VERSION}.zip" .)
           node scripts/verify-server-bundle.js "dist/SelfCheckoutServer-${SERVER_VERSION}.zip"
       - uses: actions/upload-artifact@v4
@@ -107,6 +107,9 @@ jobs:
           dpkg-deb --info "$PACKAGE"
           dpkg-deb --contents "$PACKAGE" > "$RUNNER_TEMP/server-deb-contents.txt"
           grep -q '/usr/lib/self-checkout-server/app/server.js' "$RUNNER_TEMP/server-deb-contents.txt"
+          grep -q '/usr/lib/self-checkout-server/app/announcements.js' "$RUNNER_TEMP/server-deb-contents.txt"
+          grep -q '/usr/lib/self-checkout-server/app/plugins/payment-terminal-simulator/payment-terminal.js' "$RUNNER_TEMP/server-deb-contents.txt"
+          grep -q '/usr/lib/self-checkout-server/app/src/js/on-screen-keyboard.js' "$RUNNER_TEMP/server-deb-contents.txt"
           grep -q '/usr/lib/systemd/system/self-checkout-server.service' "$RUNNER_TEMP/server-deb-contents.txt"
           grep -q '/usr/lib/systemd/system/self-checkout-server-update.path' "$RUNNER_TEMP/server-deb-contents.txt"
           grep -q '/etc/self-checkout-server/server.env' "$RUNNER_TEMP/server-deb-contents.txt"

@@ -539,7 +539,7 @@ async function downloadStandaloneServerBundle(version, assetUrl, reportProgress)
         }
         reportProgress(88);
         const archive = new AdmZip(Buffer.concat(chunks));
-        const allowed = new Set(['package.json', 'package-lock.json', 'server.js', 'server-update-helper.js', 'index.html', 'scripts-js.js', 'payment-terminal.js', 'on-screen-keyboard.js', 'announcements.js', 'public', 'assets', 'src', 'node_modules']);
+        const allowed = new Set(['package.json', 'package-lock.json', 'server.js', 'server-update-helper.js', 'index.html', 'scripts-js.js', 'payment-terminal.js', 'on-screen-keyboard.js', 'announcements.js', 'public', 'assets', 'src', 'plugins', 'node_modules']);
         for (const entry of archive.getEntries()) {
             const normalized = String(entry.entryName || '').replace(/\\/g, '/');
             const parts = normalized.split('/');

@@ -9,8 +9,11 @@ const entries = zip.getEntries().filter(entry => !entry.isDirectory);
 const names = new Set(entries.map(entry => entry.entryName.replace(/\\/g, '/')));
 const required = [
     'package.json', 'package-lock.json', 'server.js', 'server-update-helper.js',
-    'index.html', 'scripts-js.js', 'public/admin/index.html', 'assets/vendor/bootstrap.bundle.min.js',
-    'src/products.json', 'node_modules/express/package.json', 'node_modules/multer/package.json', 'node_modules/adm-zip/package.json'
+    'index.html', 'scripts-js.js', 'announcements.js', 'public/admin/index.html',
+    'assets/vendor/bootstrap.bundle.min.js', 'src/products.json',
+    'src/js/on-screen-keyboard.js', 'plugins/payment-terminal-simulator/manifest.json',
+    'plugins/payment-terminal-simulator/payment-terminal.js',
+    'node_modules/express/package.json', 'node_modules/multer/package.json', 'node_modules/adm-zip/package.json'
 ];
 const missing = required.filter(name => !names.has(name));
 if (missing.length) throw new Error(`Paczka serwera nie zawiera: ${missing.join(', ')}`);

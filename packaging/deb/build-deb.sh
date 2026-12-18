@@ -15,7 +15,7 @@ tar -xJf "$NODE_TARBALL" -C "$ROOT/dist"
 trap 'rm -rf "$NODE_DIR"' EXIT
 mkdir -p "$STAGE/DEBIAN" "$STAGE/usr/lib/self-checkout-server/app" "$STAGE/usr/lib/self-checkout-server/runtime/bin" "$STAGE/usr/lib/self-checkout-server/bin" "$STAGE/usr/lib/systemd/system" "$STAGE/etc/self-checkout-server" "$STAGE/usr/share/doc/self-checkout-server"
 
-cp "$ROOT/server.js" "$ROOT/index.html" "$ROOT/scripts-js.js" "$STAGE/usr/lib/self-checkout-server/app/"
+cp "$ROOT/server.js" "$ROOT/index.html" "$ROOT/scripts-js.js" "$ROOT/announcements.js" "$STAGE/usr/lib/self-checkout-server/app/"
 node - "$VERSION" "$STAGE/usr/lib/self-checkout-server/app/package.json" "$ROOT" <<'NODE'
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,7 +31,7 @@ fs.writeFileSync(process.argv[3], JSON.stringify({
   dependencies
 }, null, 2) + '\n');
 NODE
-cp -a "$ROOT/assets" "$ROOT/public" "$ROOT/src" "$ROOT/node_modules" "$STAGE/usr/lib/self-checkout-server/app/"
+cp -a "$ROOT/assets" "$ROOT/public" "$ROOT/src" "$ROOT/plugins" "$ROOT/node_modules" "$STAGE/usr/lib/self-checkout-server/app/"
 rm -rf "$STAGE/usr/lib/self-checkout-server/app/node_modules/electron-updater"
 cp "$NODE_DIR/bin/node" "$STAGE/usr/lib/self-checkout-server/runtime/bin/node"
 chmod 0755 "$STAGE/usr/lib/self-checkout-server/runtime/bin/node"
