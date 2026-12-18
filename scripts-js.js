@@ -969,6 +969,50 @@ function maskCardCode(code) {
     const text = String(code);
     return text.length > 2 ? `${'*'.repeat(Math.max(2, text.length - 2))}${text.slice(-2)}` : text;
 }
+// Kod kreskowy Code 39 generowany w SVG — bez zewnętrznych bibliotek.
+// Wzorzec na znak: 9 elementów, 1 = szeroki, 0 = wąski.
+const CODE39_PATTERNS = {
+    '0': '000110100', '1': '100100001', '2': '001100001', '3': '101100000',
+    '4': '000110001', '5': '100110000', '6': '001110000', '7': '000100101',
+    '8': '100100100', '9': '001100100', 'A': '100001001', 'B': '001001001',
+    'C': '101001000', 'D': '000011001', 'E': '100011000', 'F': '001011000',
+    'G': '000001101', 'H': '100001100', 'I': '001001100', 'J': '000011100',
+    'K': '100000011', 'L': '001000011', 'M': '101000010', 'N': '000010011',
+    'O': '100010010', 'P': '001010010', 'Q': '000000111', 'R': '100000110',
+    'S': '001000110', 'T': '000010110', 'U': '110000001', 'V': '011000001',
+    'W': '111000000', 'X': '010010001', 'Y': '110010000', 'Z': '011010000',
+    '-': '010000101', '.': '110000100', ' ': '011000100', '$': '010101000',
+    '/': '010100010', '+': '010001010', '%': '000101010', '*': '010010100'
+};
+
+function barcodeCode39(value) {
+    const text = String(value || '').toUpperCase().replace(/[^0-9A-Z.\- $/+%]/g, '');
+    if (!text) return '';
+    const narrow = 2;
+    const wide = narrow * 3;
+    const gap = narrow;
+    const height = 44;
+    const bars = [];
+    let x = 0;
+    const push = pattern => {
+        for (const bit of pattern) {
+            const width = bit === '1' ? wide : narrow;
+            bars.push({ x, width });
+            x += width;
+        }
+    };
+    push(CODE39_PATTERNS['*']);
+    for (const character of text) {
+        const pattern = CODE39_PATTERNS[character];
+        if (!pattern) continue;
+        push(pattern);
+        x += gap;
+    }
+    push(CODE39_PATTERNS['*']);
+    const rects = bars.map(bar => `<rect x="${bar.x}" y="0" width="${bar.width}" height="${height}" fill="#000"/>`).join('');
+    return `<svg class="receipt-barcode-svg" viewBox="0 0 ${x} ${height}" preserveAspectRatio="none" role="img" aria-label="Kod kreskowy paragonu">${rects}</svg>`;
+}
+
 function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardCode = '', savings = 0, transactionId = '', receiptCode = '', saleDate = '') {
     const sale = saleDate ? new Date(saleDate) : new Date();
     const pad = value => String(value).padStart(2, '0');
@@ -984,7 +1028,9 @@ function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardC
     if (posEl) posEl.textContent = POS_ID || '—';
     if (dateEl) dateEl.textContent = stamp;
     if (methodEl) methodEl.textContent = paymentLabel(method);
-    if (codeEl) codeEl.textContent = receiptCode ? `Kod demonstracyjny: ${receiptCode}` : '';
+    if (codeEl) {
+        codeEl.innerHTML = receiptCode ? `${barcodeCode39(receiptCode)}<div class="receipt-barcode-text">${escapeHtml(receiptCode)}</div>` : '';
+    }
     if (numberEl) numberEl.textContent = receiptCode ? `nr: ${receiptCode.slice(-6)}` : '';
 
     const rows = cart.map(item => {
@@ -1004,7 +1050,8 @@ function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardC
         <div class="receipt-row">
             <span class="receipt-name">${escapeHtml(row.name.substring(0, 26))}</span>
             <span class="receipt-group">${vatGroup(row.rate)}</span>
-            <span class="receipt-qty">${row.quantity} ${escapeHtml(row.unit)} ×</span>
+            <span class="receipt-qty">${row.quantity} ${escapeHtml(row.unit)}</span>
+            <span class="receipt-times">×</span>
             <span class="receipt-price">${row.price.toFixed(2)}</span>
             <span class="receipt-amount">${row.lineTotal.toFixed(2)}</span>
         </div>
@@ -1012,6 +1059,7 @@ function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardC
             <span class="receipt-name">OPUST ${escapeHtml(row.name.substring(0, 22))}</span>
             <span class="receipt-group">${vatGroup(row.rate)}</span>
             <span class="receipt-qty"></span>
+            <span class="receipt-times"></span>
             <span class="receipt-price"></span>
             <span class="receipt-amount">-${row.discount.toFixed(2)}</span>
         </div>` : ''}

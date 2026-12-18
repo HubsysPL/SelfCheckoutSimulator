@@ -67,7 +67,7 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((await request('/scripts-js.js')).status, 200);
     const posScript = await (await request('/scripts-js.js')).text();
     for (const feature of ['minimumAge', 'buyerNip', 'activeSaleId', 'reportManagedUpdate', 'item.unit || (item.weight ? \'kg\' : \'szt.\')']) assert.ok(posScript.includes(feature), `POS behavior includes ${feature}`);
-    for (const feature of ['/transaction/quote', 'finalLineTotal', 'Numer karty', 'Zaoszczędzono', 'receiptCode', 'receipt-row', 'receipt-group', 'Sprzedaż opodatkowana', 'Suma PTU', 'Suma PLN', 'Kod demonstracyjny']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
+    for (const feature of ['/transaction/quote', 'finalLineTotal', 'Numer karty', 'Zaoszczędzono', 'receiptCode', 'receipt-row', 'receipt-group', 'Sprzedaż opodatkowana', 'Suma PTU', 'Suma PLN', 'receipt-barcode-text']) assert.ok(posScript.includes(feature), `receipt and server quote include ${feature}`);
     for (const feature of ['receipt-thead', 'receiptSummary', 'receiptPayment', 'receiptNumber']) assert.ok(posMarkup.includes(feature), `receipt markup includes ${feature}`);
 
     // HUB-341: pusty koszyk musi czyścić "Twoje oszczędności" poprzedniego klienta,
@@ -125,6 +125,17 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal(repoDetail.response.status, 200, 'transaction detail is available');
     assert.equal(repoDetail.data.data.receiptCode, createdCode, 'stored transaction keeps its receipt code');
     for (const feature of ['transactionsTableBody', 'transactionsPosFilter', 'transactionsCodeFilter', 'transactionDetailModal']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+
+    // HUB-333: paragon — wyrównanie kolumn, znak × i kod kreskowy na dole.
+    for (const feature of ['barcodeCode39', 'CODE39_PATTERNS', 'receipt-times', 'receipt-barcode-svg']) {
+        assert.ok(posScript.includes(feature), `receipt script includes ${feature}`);
+    }
+    assert.ok(posMarkup.includes('receipt-thead'), 'receipt table has a header row');
+    const receiptCss = await (await request('/src/app.css')).text();
+    assert.ok(/\.receipt-name\s*\{[^}]*text-align:\s*left/s.test(receiptCss), 'only the product name is left aligned');
+    assert.ok(/\.receipt-qty\s*\{[^}]*text-align:\s*center/s.test(receiptCss), 'quantity is centred under its header');
+    assert.ok(/\.receipt-demo-notice\s*\{[^}]*background:\s*transparent/s.test(receiptCss), 'the non-fiscal note has no background');
+    assert.ok(/\.receipt-demo-notice\s*\{[^}]*border:\s*none/s.test(receiptCss), 'the non-fiscal note has no border');
 
     // HUB-344: każde kliknięcie wydaje dźwięk, ton zależy od miejsca.
     for (const feature of ['bindUiSoundHandler', 'uiSoundForElement', 'UI_SOUND_BY_SELECTOR']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
