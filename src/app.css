@@ -707,13 +707,20 @@ body {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 320px;
+    width: 340px;
+    max-height: 92vh;
+    overflow-y: auto;
+    /* JS pokazuje kontener display:flex — bez flex-direction: column
+       dzieci (numpad, pole, przyciski) układały się w poziomie, przez co
+       siatka klawiszy miała kolumny po 2 px i była nieklikalna (HUB-364). */
+    flex-direction: column;
+    gap: 8px;
     background: #fff;
     border: 2px solid #d1d5db;
     border-radius: 12px;
     box-shadow: 0 4px 6px rgba(0,0,0,0.1);
     /* Klawiatura musi być widoczna PONAD modalami (10000), alertami (11000)
-       i overlay aktualizacji (12000) — inaczej otwiera się pod nimi. */
+       i overlayem aktualizacji (12000) — inaczej otwiera się pod nimi. */
     z-index: 13000;
     padding: 16px;
     box-sizing: border-box;
@@ -759,19 +766,35 @@ body {
     text-align: left;
 }
 
+/* Numpad klawiatury ekranowej — siatka 3 kolumn (jak .numpad), inaczej
+   wszystkie klawisze lądowały w jednym rzędzie i były nieklikalne. */
 .osk-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
     gap: 6px;
-    justify-content: center;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
 }
 
 .osk-key {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 44px;
+    width: 100%;
+    min-width: 0;
+    height: 46px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #f3f4f6;
+    color: #1f2937;
+    font-size: 1.05rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+}
+
+.osk-btn {
+    width: 100%;
+    padding: 13px;
     border: 1px solid #d1d5db;
     border-radius: 8px;
     background: #f3f4f6;
@@ -779,16 +802,9 @@ body {
     font-size: 1rem;
     font-weight: 600;
     cursor: pointer;
-    user-select: none;
 }
-
-.osk-row {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
-    margin-bottom: 6px;
-}
-
+.osk-btn.oskOk { background: #15803d; border-color: #15803d; color: #fff; }
+.osk-btn.oskCancel { background: #b91c1c; border-color: #b91c1c; color: #fff; }
 .osk-btn:active {
     background: #e5e7eb;
     box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);

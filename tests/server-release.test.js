@@ -318,6 +318,13 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((await request('/on-screen-keyboard.js')).status, 200, 'on-screen keyboard module is served');
     const keyboardModule = await (await request('/on-screen-keyboard.js')).text();
     for (const feature of ['onScreenKeyboard', 'oskNumpad', 'oskOk', 'oskCancel']) assert.ok(keyboardModule.includes(feature), `keyboard module includes ${feature}`);
+    // Klik otwierający klawiaturę dociera też do handlera 'klik poza zamyka'
+    // (faza bubble) — bez zabezpieczenia klawiatura otwierała się i natychmiast
+    // zamykała, przez co wyglądała jak niedziałająca (HUB-364).
+    assert.ok(keyboardModule.includes('ignoreOutsideClose'), 'keyboard ignores the click that opened it');
+    // Dla pól cyfrowych (PIN, EAN) klawiatura pokazuje tylko cyfry — pełna
+    // klawiatura literowa wychodziła poza ekran kasy.
+    assert.ok(keyboardModule.includes('digitsOnly'), 'keyboard adapts to numeric fields');
     for (const feature of ['openBuyerNipKeyboard', 'openAgeCheckKeyboard', 'openSystemControlKeyboard']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
     assert.ok(!posScript.includes('prompt('), 'POS no longer relies on the browser prompt() for PIN entry');
 

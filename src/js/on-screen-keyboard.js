@@ -5,6 +5,10 @@
     let keyboardContainer = null;
     let keyboardInput = null;
     let currentConfig = null;
+    // Klik, który otwiera klawiaturę, dociera również do handlera 'klik poza
+    // zamyka' (faza bubble) — bez tej flagi klawiatura otwierała się i
+    // natychmiast zamykała, przez co wyglądała jak niedziałająca (HUB-364).
+    let ignoreOutsideClose = false;
 
     function createKeyboard() {
         const container = document.createElement('div');
@@ -46,7 +50,14 @@
             '⌫',' ','✓'
         ];
 
-        keys.forEach(key => {
+        // Dla pól cyfrowych (PIN pracownika, kod EAN-13) wystarczą cyfry —
+        // pełna klawiatura literowa była zbyt wysoka i wychodziła poza ekran
+        // kasy samoobsługowej (HUB-364).
+        const visibleKeys = currentConfig.digitsOnly === true
+            ? ['1','2','3','4','5','6','7','8','9','0','C','⌫','✓']
+            : keys;
+
+        visibleKeys.forEach(key => {
             const btn = document.createElement('button');
             btn.className = 'osk-key';
             btn.type = 'button';
@@ -78,10 +89,10 @@
     }
 
     function openKeyboard(config) {
+        currentConfig = config || {};
         if (!keyboardContainer) createKeyboard();
         keyboardInput = keyboardContainer.querySelector('#keyboard-input') || keyboardInput;
         keyboardInput.value = '';
-        currentConfig = config || {};
 
         const titleEl = keyboardContainer.querySelector('.osk-title');
         if (titleEl && currentConfig.title) titleEl.textContent = currentConfig.title;
@@ -94,6 +105,8 @@
         }
 
         keyboardContainer.style.display = 'flex';
+        ignoreOutsideClose = true;
+        setTimeout(() => { ignoreOutsideClose = false; }, 0);
         if (keyboardInput) keyboardInput.focus();
     }
 
@@ -110,6 +123,9 @@
         if (key === '⌫') {
             keyboardInput.value = keyboardInput.value.slice(0, -1);
             if (currentConfig.onChange) currentConfig.onChange(keyboardInput.value);
+        } else if (key === 'C') {
+            keyboardInput.value = '';
+            if (currentConfig.onChange) currentConfig.onChange('');
         } else if (key === ' ') {
             keyboardInput.value += ' ';
             if (currentConfig.onChange) currentConfig.onChange(keyboardInput.value);
@@ -132,6 +148,7 @@
     }
 
     window.addEventListener('click', (e) => {
+        if (ignoreOutsideClose) return;
         if (keyboardContainer && keyboardContainer.style.display !== 'none' &&
             !keyboardContainer.contains(e.target) && keyboardInput && !keyboardInput.contains(e.target)) {
             closeKeyboard();
