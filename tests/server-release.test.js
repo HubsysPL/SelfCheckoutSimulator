@@ -137,6 +137,17 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(/\.receipt-demo-notice\s*\{[^}]*background:\s*transparent/s.test(receiptCss), 'the non-fiscal note has no background');
     assert.ok(/\.receipt-demo-notice\s*\{[^}]*border:\s*none/s.test(receiptCss), 'the non-fiscal note has no border');
 
+    // Ekran kasy w układzie kas samoobsługowych: lista artykułów, kategorie, pasek sumy.
+    for (const feature of ['pos-layout', 'pos-main', 'pos-summary', 'cartListCount', 'categoriesGrid', 'pos-pay-button']) {
+        assert.ok(posMarkup.includes(feature), `POS markup includes ${feature}`);
+    }
+    for (const feature of ['renderCategories', 'categoryIcon', 'pos-item-name', 'pos-item-unit']) {
+        assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
+    }
+    const posCss = await (await request('/src/app.css')).text();
+    for (const feature of ['.pos-summary', '.pos-items', '.category-btn', '.pos-pay-button']) {
+        assert.ok(posCss.includes(feature), `POS styles include ${feature}`);
+    }
     // HUB-344: każde kliknięcie wydaje dźwięk, ton zależy od miejsca.
     for (const feature of ['bindUiSoundHandler', 'uiSoundForElement', 'UI_SOUND_BY_SELECTOR']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
     for (const tone of ['tap', 'select', 'add', 'remove', 'error', 'success', 'nav', 'back', 'warn']) {
@@ -179,6 +190,9 @@ test('release smoke: core server features and authorization', async () => {
     const terminalModule = await (await request('/payment-terminal.js')).text();
     for (const feature of ['terminalEmulator', 'authorize', 'MAX_ATTEMPTS', 'TIMEOUT_MS']) assert.ok(terminalModule.includes(feature), `terminal module includes ${feature}`);
     for (const scenario of ['approve', 'decline', 'error', 'timeout', 'cancel']) assert.ok(terminalModule.includes(scenario), `terminal scenario ${scenario} is supported`);
+    for (const feature of ['terminal-illustration', 'terminalEmulatorTitle', 'terminalEmulatorHint']) {
+        assert.ok(terminalModule.includes(feature), `terminal module includes ${feature}`);
+    }
     assert.ok(!/ingenico|verifone|paypass|amex|visa|mastercard/i.test(terminalModule), 'terminal emulator stays neutral — no operator brands');
     assert.ok(posScript.includes('terminalEmulator.authorize'), 'POS asks the terminal emulator before committing the transaction');
     assert.ok(adminMarkupNetwork.includes('settingPaymentTerminalEmulator'), 'admin panel includes the terminal emulator switch');

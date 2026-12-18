@@ -41,90 +41,83 @@
         </div>
     </div>
 
-    <div class="container">
-        <!-- Lewa sekcja - produkty -->
-        <div class="products-section">
-            <div class="d-flex justify-content-between">
-                <img src="./assets/self-checkout.svg" alt="Self Checkout Simulator" class="logo" id="mainStoreLogo" width="100px" height="100px" onclick="handleLogoClick()" style="cursor: default;">
-                <div id="adminLink" style="position:absolute; top:10px; right:10px; font-size: 10px; color: #ccc; cursor: pointer;" onclick="window.location.href='/admin'">Panel administracyjny</div>
-            </div>
-
-            <!-- Banery Promocyjne -->
-            <div id="bannerContainer" class="banner-container">
-                <img id="activeBanner" src="" class="promo-banner" style="display: none;">
-            </div>
-
-            <div class="scanner-section">
-                <div class="scanner-icon">📷</div>
-                <div><strong>Zeskanuj kod kreskowy lub wybierz produkt</strong></div>
-                <input type="text" class="scanner-input" id="barcodeInput" 
-                       placeholder="Zeskanuj lub wpisz kod kreskowy...">
-            </div>
-
-            <!-- Nowa sekcja wyboru kategorii -->
-            <div class="categories-section">
-                <h3>Wybierz kategorię produktu:</h3>
-                <div class="categories-grid">
-                    <button class="category-btn" onclick="showCategory('pieczywo')">
-                        🍞<br>Pieczywo
-                    </button>
-                    <button class="category-btn" onclick="showCategory('nabial')">
-                        🥛<br>Nabiał
-                    </button>
-                    <button class="category-btn" onclick="showCategory('owoce')">
-                        🍎<br>Owoce
-                    </button>
-                    <button class="category-btn" onclick="showCategory('warzywa')">
-                        🥕<br>Warzywa
-                    </button>
-                    <button class="category-btn" onclick="showCategory('mieso')">
-                        🥩<br>Mięso
-                    </button>
+    <div class="container pos-layout">
+        <!-- Górny pasek -->
+        <header class="pos-header">
+            <div class="pos-header-brand">
+                <img src="./assets/self-checkout.svg" alt="Self Checkout Simulator" class="logo" id="mainStoreLogo" width="64px" height="64px" onclick="handleLogoClick()" style="cursor: default;">
+                <div>
+                    <h1 id="posStoreName">Kasa samoobsługowa</h1>
+                    <span class="pos-header-sub">Symulator sklepu — tryb demonstracyjny</span>
                 </div>
             </div>
-
-            <div class="loading" id="scanLoading">
-                <div class="spinner"></div>
-                <div>Skanowanie produktu...</div>
+            <div class="pos-header-actions">
+                <button class="pos-header-btn" onclick="pomocPlay()">❓ Pomoc</button>
+                <button class="pos-header-btn" id="adminLink" onclick="window.location.href='/admin'">Panel administracyjny</button>
             </div>
+        </header>
 
-            <div class="alert" id="alert"></div>
-
-            <div class="products-list" id="productsList">
-                <!-- Produkty z kategorii będą dodane dynamicznie -->
-            </div>
-            <button class="help-btn" style="background-color: red; border-radius: 30px; color: #fff;padding-top: 10px; padding-bottom: 10px; border: none" onclick="pomocPlay()">❓ Pomoc</button>
+        <!-- Banery Promocyjne -->
+        <div id="bannerContainer" class="banner-container">
+            <img id="activeBanner" src="" class="promo-banner" style="display: none;">
         </div>
 
-        <!-- Prawa sekcja - płatność -->
-        <div class="payment-section">
-            <div class="total-section">
+        <!-- Skaner -->
+        <div class="scanner-section">
+            <div class="scanner-icon">📷</div>
+            <div><strong>Zeskanuj kod kreskowy lub wybierz produkt</strong></div>
+            <input type="text" class="scanner-input" id="barcodeInput"
+                   placeholder="Zeskanuj lub wpisz kod kreskowy...">
+        </div>
+
+        <div class="loading" id="scanLoading">
+            <div class="spinner"></div>
+            <div>Skanowanie produktu...</div>
+        </div>
+
+        <div class="alert" id="alert"></div>
+
+        <div class="pos-main">
+            <!-- Lista artykułów (koszyk) -->
+            <section class="pos-panel pos-items-panel">
+                <h2 class="pos-panel-title">Lista artykułów <span class="pos-counter" id="cartListCount">0</span></h2>
+                <div id="cartList" class="pos-items">
+                    <div class="empty-cart">
+                        <div class="empty-cart-icon">🛍️</div>
+                        <div>Twój koszyk jest pusty</div>
+                        <div>Zacznij od zeskanowania pierwszego produktu</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Kategorie i produkty -->
+            <section class="pos-panel pos-categories-panel">
+                <h2 class="pos-panel-title">Zeskanuj artykuł lub wybierz jedną z poniższych opcji!</h2>
+                <div class="categories-grid" id="categoriesGrid"></div>
+                <div class="products-list" id="productsList"></div>
+            </section>
+        </div>
+
+        <!-- Pasek podsumowania -->
+        <footer class="pos-summary">
+            <div class="pos-summary-left">
                 <div id="loyaltyStatus" class="loyalty-status-badge">
                     <span class="loyalty-icon">⭐</span>
                     <span id="loyaltyText">Karta nieaktywna</span>
                 </div>
-                <div>Do zapłaty:</div>
-                <div class="total-amount" id="totalAmount">0,00 zł</div>
-                <div id="savingsAmount" style="color: #e31e24; font-weight: bold; font-size: 1.1rem; margin-bottom: 5px; display: none;">Oszczędzasz: 0,00 zł</div>
-                <div class="items-count" id="itemsCount">0 produktów</div>
+                <div class="pos-summary-count" id="itemsCount">0 produktów</div>
             </div>
-
-            <div id="cartList" class="cart-list">
-                <div class="empty-cart">
-                    <div class="empty-cart-icon">🛍️</div>
-                    <div>Twój koszyk jest pusty</div>
-                    <div>Zacznij od zeskanowania pierwszego produktu</div>
-                </div>
+            <div class="pos-summary-total">
+                <span class="pos-summary-label">Suma</span>
+                <strong id="totalAmount">0,00 zł</strong>
+                <div id="savingsAmount" class="pos-summary-savings" style="display:none;">Oszczędzasz: 0,00 zł</div>
             </div>
+            <button onclick="showPaymentModal()" class="pos-pay-button">ZAPŁAĆ</button>
+        </footer>
 
-<div class="payment-methods">
-    <button onclick="showPaymentModal()" class="payment-btn" style="background: #4CAF50; width: 100%; font-size: 1.5em;">ZAPŁAĆ</button>
-</div>
-
-            <div class="loading" id="paymentLoading">
-                <div class="spinner"></div>
-                <div>Przetwarzanie płatności...</div>
-            </div>
+        <div class="loading" id="paymentLoading">
+            <div class="spinner"></div>
+            <div>Przetwarzanie płatności...</div>
         </div>
     </div>
 

@@ -145,6 +145,7 @@ async function init() {
     const versionPromise = window.desktopAPI?.getVersion?.();
     versionPromise?.then(version => { posVersion = version; }).catch(() => {});
     await loadSettings();
+    await renderCategories();
     await loadVoiceTriggerMap();
     await loadBanners();
     startBarcodeFocusInterval();
@@ -338,6 +339,8 @@ async function loadSettings() {
         }
         if (storeSettings.storeName) {
             document.getElementById('startWelcomeMessage').textContent = `Zapraszamy do ${storeSettings.storeName}`;
+            const posStoreName = document.getElementById('posStoreName');
+            if (posStoreName) posStoreName.textContent = storeSettings.storeName;
             document.getElementById('receiptStoreInfo').innerHTML = `
                 <p><strong>SKLEP ${escapeHtml(storeSettings.storeName.toUpperCase())}</strong><br>
                 ${escapeHtml(storeSettings.address || '')}<br>
@@ -486,6 +489,8 @@ function updateDisplay() {
 
     if (cart.length === 0) {
         cartList.innerHTML = '<div class="empty-cart"><div class="empty-cart-icon" style="font-size: 3rem; color: #ccc; margin-top: 50px;">🛍️</div><div style="color: #999; margin-top: 10px;">Koszyk jest pusty</div></div>';
+        const emptyCounter = document.getElementById('cartListCount');
+        if (emptyCounter) emptyCounter.textContent = '0';
         totalAmount.textContent = '0.00 zł';
         itemsCount.textContent = '0 produktów';
         // Pusty koszyk = nowy klient: wyczyść oszczędności poprzedniej transakcji (HUB-341).
@@ -513,26 +518,23 @@ function updateDisplay() {
         const formattedQty = item.weight ? item.quantity.toFixed(3) : item.quantity;
 
         return `
-            <div class="cart-item">
-                <div class="item-info">
-                    <div class="item-name">${escapeHtml(item.name)}</div>
-                    <div class="item-price">
-                        ${promoActive ? 
-                            `<span class="promotion-price">${price.toFixed(2)} zł</span> <span class="original-price">${item.price.toFixed(2)}</span>` : 
-                            `<span class="regular-price">${price.toFixed(2)} zł</span>`
-                        }
-                    </div>
-                    ${item.cardOnly && !cart.hasLoyaltyCard ? `<div style="color: #e31e24; font-size: 0.75rem; font-weight: bold; margin-top: 2px;">Zeskanuj kartę, aby oszczędzić!</div>` : ''}
-                    ${item.minimumAge ? `<div style="color:${item.ageApprovalId ? '#198754' : '#dc3545'};font-size:.8rem;font-weight:bold">${item.ageApprovalId ? '✓ Wiek potwierdzony' : `⚠ Wymaga potwierdzenia ${item.minimumAge}+`}</div>` : ''}
+            <div class="pos-item">
+                <div class="pos-item-name">${escapeHtml(item.name)}</div>
+                <div class="pos-item-price">${lineTotal.toFixed(2)} zł</div>
+                <div class="pos-item-unit">${formattedQty} ${escapeHtml(item.unit || 'szt')} × ${price.toFixed(2)} PLN</div>
+                <div class="pos-item-actions">
+                    <button class="pos-item-btn" onclick="showQuantityModal(${index})">Zmień ilość</button>
+                    <button class="pos-item-btn danger" onclick="removeFromCart(${index})">Usuń</button>
                 </div>
-                <div class="item-quantity" onclick="showQuantityModal(${index})">
-                    <span>${formattedQty} ${escapeHtml(item.unit || 'szt')}</span>
-                </div>
-                <div class="item-total" style="font-weight: 800; min-width: 80px; text-align: right;">${lineTotal.toFixed(2)} zł</div>
-                <button class="remove-btn" onclick="removeFromCart(${index})" style="margin-left: 10px;">✕</button>
+                ${promoActive ? `<div class="pos-item-note">Cena promocyjna ${price.toFixed(2)} zł (katalogowo ${item.price.toFixed(2)} zł)</div>` : ''}
+                ${item.cardOnly && !cart.hasLoyaltyCard ? '<div class="pos-item-note" style="color:#e31e24">Zeskanuj kartę, aby oszczędzić!</div>' : ''}
+                ${item.minimumAge ? `<div class="pos-item-note" style="color:${item.ageApprovalId ? '#198754' : '#dc3545'}">${item.ageApprovalId ? '✓ Wiek potwierdzony' : `⚠ Wymaga potwierdzenia ${item.minimumAge}+`}</div>` : ''}
             </div>
         `;
     }).join('');
+
+    const counterEl = document.getElementById('cartListCount');
+    if (counterEl) counterEl.textContent = String(cart.length);
 
     if (cart.currentQuote) totalSavings = cart.currentQuote.savings || 0;
 
@@ -606,11 +608,48 @@ async function scanBarcode() {
     }
 }
 
+const CATEGORY_ICONS = {
+    'pieczywo': '🍞', 'nabial': '🥛', 'owoce': '🍎', 'warzywa': '🥕',
+    'mieso': '🥩', 'nabiał': '🥛', 'pieczyw': '🍞', 'owoce i warzywa': '🥦',
+    'cukierki i bakalie': '🍬', 'papiery': '🧻', 'chemia': '🧴', 'inne': '📦'
+};
+
+function categoryIcon(category) {
+    const name = String(category || '').toLowerCase();
+    if (CATEGORY_ICONS[name]) return CATEGORY_ICONS[name];
+    for (const [key, icon] of Object.entries(CATEGORY_ICONS)) {
+        if (name.includes(key)) return icon;
+    }
+    return '📦';
+}
+
+async function renderCategories() {
+    const grid = document.getElementById('categoriesGrid');
+    if (!grid) return;
+    try {
+        const res = await fetch(`${API_URL}/products`);
+        const products = await res.json();
+        const categories = [...new Set(products.map(product => product.category).filter(Boolean))].sort();
+        const tiles = categories.map(category => `
+            <button class="category-btn" onclick="showCategory('${escapeHtml(category).replace(/'/g, "\'")}')">
+                <span class="category-icon">${categoryIcon(category)}</span>
+                <span>${escapeHtml(category)}</span>
+            </button>`).join('');
+        grid.innerHTML = tiles + `
+            <button class="category-btn" onclick="showCategory('__all__')">
+                <span class="category-icon">🧾</span>
+                <span>Wszystkie produkty</span>
+            </button>`;
+    } catch (error) {
+        grid.innerHTML = '<span class="text-muted">Nie udało się pobrać kategorii.</span>';
+    }
+}
+
 async function showCategory(category) {
     try {
         const res = await fetch(`${API_URL}/products`);
         const all = await res.json();
-        const filtered = all.filter(p => p.category === category);
+        const filtered = category === '__all__' ? all : all.filter(p => p.category === category);
         
         const categoryEmojis = {
             'pieczywo': '🍞',

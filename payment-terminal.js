@@ -52,21 +52,44 @@
         return `${amount.toFixed(2)} zł`;
     }
 
+    // Neutralna ilustracja terminala kartowego (SVG) — bez marek operatorów.
+    function terminalIllustration() {
+        const keys = [];
+        for (let row = 0; row < 4; row++) {
+            for (let col = 0; col < 3; col++) {
+                keys.push(`<rect x="${22 + col * 26}" y="${128 + row * 22}" width="19" height="15" rx="3" fill="#334155"/>`);
+            }
+        }
+        return `
+            <svg class="terminal-illustration" viewBox="0 0 120 230" role="img" aria-label="Ilustracja terminala kartowego">
+                <rect x="8" y="6" width="104" height="214" rx="16" fill="#1f2937"/>
+                <rect x="18" y="16" width="84" height="76" rx="8" fill="#0f172a"/>
+                <rect x="26" y="24" width="68" height="60" rx="5" fill="#1d4ed8"/>
+                <rect x="34" y="36" width="44" height="7" rx="3.5" fill="#ffffff" opacity=".85"/>
+                <rect x="34" y="50" width="28" height="7" rx="3.5" fill="#ffffff" opacity=".55"/>
+                <rect x="34" y="64" width="18" height="7" rx="3.5" fill="#fbbf24"/>
+                ${keys.join('')}
+                <rect x="24" y="222" width="46" height="5" rx="2.5" fill="#475569"/>
+            </svg>`;
+    }
+
     function buildModal(context) {
         const modal = document.getElementById('paymentModal');
         if (!modal) return null;
         modal.innerHTML = `
-            <div class="payment-modal-content" id="terminalEmulatorModal">
-                <h3>Terminal płatniczy (symulator)</h3>
-                <p class="small text-muted mb-2" style="color:#666;">Środowisko demonstracyjne — żadne prawdziwe urządzenie płatnicze nie jest obsługiwane.</p>
-                <div style="font-size:2rem;font-weight:800;text-align:center;margin:10px 0;" id="terminalEmulatorAmount">${formatAmount(context.total)}</div>
-                <div id="terminalEmulatorStatus" style="text-align:center;color:#666;margin-bottom:12px;">Podaj PIN autoryzacyjny</div>
+            <div class="payment-modal-content terminal-emulator" id="terminalEmulatorModal">
+                ${terminalIllustration()}
+                <div class="terminal-title" id="terminalEmulatorTitle">Płatność kartą</div>
+                <div class="terminal-status" id="terminalEmulatorStatus">Proszę czekać</div>
+                <div class="terminal-hint" id="terminalEmulatorHint">Przyłóż kartę do terminala</div>
+                <div class="terminal-amount" id="terminalEmulatorAmount">${formatAmount(context.total)}</div>
                 <div class="numpad" id="terminalEmulatorNumpad"></div>
                 <div class="modal-buttons">
                     <button class="modal-btn confirm" id="terminalEmulatorConfirm">✓ Potwierdź</button>
                     <button class="modal-btn cancel" id="terminalEmulatorCancel">✗ Anuluj</button>
-                    <button class="modal-btn" id="terminalEmulatorError" style="background:#e31e24;color:#fff;">⚠ Symuluj błąd</button>
+                    <button class="modal-btn terminal-error" id="terminalEmulatorError">⚠ Symuluj błąd</button>
                 </div>
+                <p class="terminal-note">Symulator terminala — środowisko demonstracyjne, bez połączenia z operatorem płatniczym.</p>
             </div>`;
         return modal;
     }
@@ -95,8 +118,9 @@
 
     function updateStatus(pin) {
         const status = document.getElementById('terminalEmulatorStatus');
-        if (!status) return;
-        status.textContent = pin ? `PIN: ${'•'.repeat(pin.length)}` : 'Podaj PIN autoryzacyjny';
+        const hint = document.getElementById('terminalEmulatorHint');
+        if (status) status.textContent = pin ? 'Podaj PIN autoryzacyjny' : 'Płatność kartą';
+        if (hint) hint.textContent = pin ? 'PIN: ' + '•'.repeat(pin.length) : 'Przyłóż kartę do terminala';
     }
 
     /**
@@ -141,7 +165,9 @@
                 }
                 if (state.scenario === 'decline') {
                     const status = document.getElementById('terminalEmulatorStatus');
-                    if (status) status.textContent = 'Odrzucono — spróbuj ponownie';
+                    const hint = document.getElementById('terminalEmulatorHint');
+                    if (status) status.textContent = 'Odrzucono';
+                    if (hint) hint.textContent = 'Spróbuj ponownie';
                     if (typeof playUiSound === 'function') playUiSound('error');
                     if (state.attempts >= MAX_ATTEMPTS) {
                         finish({ status: 'DECLINED', message: 'Odrzucono — przekroczono limit prób autoryzacji.', attempts: state.attempts });
@@ -149,6 +175,10 @@
                     return;
                 }
                 if (state.scenario === 'error') {
+                    const status = document.getElementById('terminalEmulatorStatus');
+                    const hint = document.getElementById('terminalEmulatorHint');
+                    if (status) status.textContent = 'Błąd terminala';
+                    if (hint) hint.textContent = 'Spróbuj ponownie lub zadzwoń do pomocy';
                     if (typeof playUiSound === 'function') playUiSound('error');
                     finish({ status: 'ERROR', message: 'Symulowany błąd terminala.', attempts: state.attempts });
                     return;
@@ -157,6 +187,10 @@
                     finish({ status: 'CANCELLED', message: 'Płatność anulowana na terminalu.', attempts: state.attempts });
                     return;
                 }
+                const status = document.getElementById('terminalEmulatorStatus');
+                const hint = document.getElementById('terminalEmulatorHint');
+                if (status) status.textContent = 'Płatność zakończona';
+                if (hint) hint.textContent = `Zapłacono ${formatAmount(amount)} (${method})`;
                 if (typeof playUiSound === 'function') playUiSound('success');
                 finish({ status: 'APPROVED', message: `Zapłacono ${formatAmount(amount)} (${method}).`, attempts: state.attempts });
             });
