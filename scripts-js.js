@@ -21,9 +21,47 @@ let voiceTriggerMap = {};
 let barcodeFocusInterval;
 const barcodeInput = document.getElementById('barcodeInput');
 
-// --- Autoryzacja nadzoru pracownika (HUB-350 / HUB-351) ---
+// --- Autoryzacja nadzoru pracownika (HUB-350 / HUB-351 / HUB-361) ---
+// Po poprawnym PIN-ie pracownik jest autoryzowany na krótki czas (2 minuty),
+// więc kolejne operacje (zmiana ilości, usunięcie, pomoc) nie wymagają
+// ponownego wpisywania PIN-u. Pasek u góry ekranu pokazuje, kto zatwierdza.
+let staffApproval = null;
+const STAFF_APPROVAL_TTL = 120000;
+
+function staffApprovalActive() {
+    if (!staffApproval) return false;
+    if (staffApproval.expiresAt <= Date.now()) { staffApproval = null; renderStaffMenu(); return false; }
+    return true;
+}
+
+function grantStaffApproval(employee) {
+    staffApproval = { name: employee?.name || 'Pracownik', role: employee?.role || 'cashier', expiresAt: Date.now() + STAFF_APPROVAL_TTL };
+    renderStaffMenu();
+}
+
+function releaseStaffApproval() {
+    staffApproval = null;
+    renderStaffMenu();
+}
+
+function renderStaffMenu() {
+    const menu = document.getElementById('staffMenu');
+    if (!menu) return;
+    if (!staffApproval) { menu.style.display = 'none'; menu.innerHTML = ''; return; }
+    const remaining = Math.max(0, Math.round((staffApproval.expiresAt - Date.now()) / 1000));
+    menu.style.display = 'flex';
+    menu.innerHTML = `
+        <span class="staff-menu-badge">🛡️</span>
+        <div class="staff-menu-text">
+            <strong>Autoryzacja: ${escapeHtml(staffApproval.name)}</strong>
+            <span>zatwierdza operacje · ważna jeszcze ${remaining} s</span>
+        </div>
+        <button type="button" class="staff-menu-release" onclick="releaseStaffApproval()">Zakończ autoryzację</button>`;
+}
+
 // Zwraca Promise<boolean> — true, gdy PIN pracownika został potwierdzony.
 function requestStaffApproval(action) {
+    if (staffApprovalActive()) return Promise.resolve(true);
     return new Promise(resolve => {
         if (!window.onScreenKeyboard) { resolve(false); return; }
         const holder = document.createElement('input');
@@ -50,6 +88,7 @@ function requestStaffApproval(action) {
                         resolve(false);
                         return;
                     }
+                    grantStaffApproval(result.employee);
                     resolve(true);
                 } catch (error) {
                     showAlert('Nie udało się zweryfikować PIN-u.', 'error');
@@ -225,19 +264,32 @@ async function init() {
 // Włączone wtyczki są pobierane z serwera i wstrzykiwane jako skrypty.
 // Wtyczka dołączona do aplikacji (bundled) jest już załadowana przez index.html.
 async function loadEnabledPlugins() {
+    let plugins = [];
     try {
         const response = await fetch(`${API_URL}/plugins/enabled`);
         if (!response.ok) return;
         const result = await response.json();
-        const plugins = Array.isArray(result.data) ? result.data : [];
-        for (const plugin of plugins) {
-            if (plugin.bundled) continue;
-            const entry = plugin.entry || 'index.js';
-            if (!/^[A-Za-z0-9._-]+$/.test(entry)) continue;
-            await loadPluginScript(plugin.id, entry);
-        }
+        plugins = Array.isArray(result.data) ? result.data : [];
     } catch (error) {
         console.error('Plugins failed:', error);
+        return;
+    }
+
+    for (const plugin of plugins) {
+        if (plugin.bundled) continue;
+        const entry = plugin.entry || 'index.js';
+        if (!/^[A-Za-z0-9._-]+$/.test(entry)) continue;
+        await loadPluginScript(plugin.id, entry);
+    }
+
+    // Emulator terminala płatniczego: włączony, gdy wtyczka jest włączona w katalogu,
+    // a scenariusz odpowiedzi pochodzi z konfiguracji wtyczki (HUB-357).
+    const terminalPlugin = plugins.find(plugin => plugin.id === 'payment-terminal-simulator');
+    if (window.terminalEmulator && typeof window.terminalEmulator.setEnabled === 'function') {
+        window.terminalEmulator.setEnabled(Boolean(terminalPlugin));
+        if (terminalPlugin && typeof window.terminalEmulator.setScenario === 'function') {
+            window.terminalEmulator.setScenario(terminalPlugin.config?.scenario || 'approve');
+        }
     }
 }
 
@@ -374,22 +426,47 @@ async function loadBanners() {
     try {
         const res = await fetch(`${API_URL}/banners`);
         banners = await res.json();
+        if (!Array.isArray(banners)) banners = [];
     } catch (e) { console.error('Banners failed:', e); }
+    renderStartAd();
+}
+
+// Jednostki reklamowe (HUB-348): grafika w miejscu 'start' jest tłem ekranu
+// powitalnego, 'top' — paskiem nad kasą, 'receipt' — dolną częścią paragonu.
+function bannersFor(placement) {
+    return banners.filter(banner => (banner.placement || 'top') === placement);
+}
+
+function renderStartAd() {
+    const image = document.getElementById('startAdBanner');
+    const screen = document.getElementById('startScreen');
+    if (!image || !screen) return;
+    const ad = bannersFor('start')[0];
+    if (!ad) {
+        image.style.display = 'none';
+        image.src = '';
+        screen.classList.remove('has-ad');
+        return;
+    }
+    image.src = `${window.location.origin}${ad.path}`;
+    image.style.display = 'block';
+    screen.classList.add('has-ad');
 }
 
 function startBannerCycle() {
     const bannerImg = document.getElementById('activeBanner');
     const container = document.getElementById('bannerContainer');
-    
+    const topBanners = bannersFor('top');
+
     const cycle = () => {
-        if (banners.length === 0) {
+        if (topBanners.length === 0) {
             container.style.display = 'none';
             return;
         }
-        
+
         container.style.display = 'block';
-        const b = banners[currentBannerIdx];
-        
+        const b = topBanners[currentBannerIdx % topBanners.length];
+
         const tempImg = new Image();
             tempImg.src = `${window.location.origin}${b.path}`;
         tempImg.onload = () => {
@@ -398,7 +475,7 @@ function startBannerCycle() {
                 bannerImg.src = tempImg.src;
                 bannerImg.style.display = 'block';
                 bannerImg.style.opacity = 1;
-                currentBannerIdx = (currentBannerIdx + 1) % banners.length;
+                currentBannerIdx = (currentBannerIdx + 1) % topBanners.length;
             }, 200); 
         };
     };
@@ -417,12 +494,11 @@ async function loadSettings() {
             window.announcements.init().catch(() => {});
         }
 
-        // Emulator terminala płatniczego (HUB-339) — ustawienia z panelu admina.
+        // Emulator terminala płatniczego (HUB-339/HUB-357) — włączanie i scenariusz
+        // pochodzą z katalogu wtyczek, konfigurowanego w panelu admina.
+        // Stan ustawiany jest w loadEnabledPlugins() po pobraniu konfiguracji wtyczki.
         if (window.terminalEmulator && typeof window.terminalEmulator.setEnabled === 'function') {
-            window.terminalEmulator.setEnabled(storeSettings.paymentTerminalEmulator === true);
-            if (typeof window.terminalEmulator.setScenario === 'function') {
-                window.terminalEmulator.setScenario(storeSettings.paymentTerminalScenario || 'approve');
-            }
+            window.terminalEmulator.setEnabled(false);
         }
 
         if (storeSettings.logoPath) {
@@ -760,21 +836,62 @@ function categoryIcon(category) {
 
 // Ręczne wpisanie kodu produktu (HUB-349): pole jest niewidoczne,
 // klawiatura ekranowa otwiera się po wyborze kafelka.
-function openManualCodeEntry() {
-    if (!window.onScreenKeyboard) {
-        showAlert('Klawiatura ekranowa nie jest dostępna.', 'error');
-        return;
-    }
-    barcodeInput.value = '';
-    window.onScreenKeyboard.open({
-        target: 'barcodeInput',
-        title: 'Wpisz kod produktu (EAN-13)',
-        digitsOnly: false,
-        maxLength: 32,
-        onChange: value => { barcodeInput.value = value; },
-        onSubmit: () => { scanBarcode(); },
-        onCancel: () => { barcodeInput.value = ''; }
-    });
+// Ręczne wpisanie kodu produktu (HUB-360): modal z numpadem EAN-13.
+// Kasa normalnie reaguje na skaner kodów i wybór produktu z listy.
+let barcodeDraft = '';
+
+function openBarcodeEntry() {
+    barcodeDraft = '';
+    renderBarcodeDraft();
+    const modal = document.getElementById('barcodeModal');
+    if (!modal) return;
+    modal.classList.add('show');
+    playUiSound('select');
+}
+
+function closeBarcodeEntry() {
+    const modal = document.getElementById('barcodeModal');
+    if (modal) modal.classList.remove('show');
+    barcodeDraft = '';
+    renderBarcodeDraft();
+    barcodeInput.focus();
+}
+
+function renderBarcodeDraft() {
+    const display = document.getElementById('barcodeDisplay');
+    if (!display) return;
+    display.textContent = barcodeDraft || '—';
+    display.classList.toggle('empty', !barcodeDraft);
+}
+
+function appendBarcodeDigit(digit) {
+    if (barcodeDraft.length >= 13) return;
+    barcodeDraft += digit;
+    renderBarcodeDraft();
+    playUiSound('tap');
+}
+
+function backspaceBarcode() {
+    barcodeDraft = barcodeDraft.slice(0, -1);
+    renderBarcodeDraft();
+    playUiSound('remove');
+}
+
+function clearBarcode() {
+    barcodeDraft = '';
+    renderBarcodeDraft();
+    playUiSound('remove');
+}
+
+function submitBarcodeEntry() {
+    const code = barcodeDraft.trim();
+    const modal = document.getElementById('barcodeModal');
+    if (modal) modal.classList.remove('show');
+    barcodeDraft = '';
+    renderBarcodeDraft();
+    if (!code) { showAlert('Wpisz kod produktu.', 'error'); return; }
+    barcodeInput.value = code;
+    scanBarcode();
 }
 
 async function renderCategories() {
@@ -789,11 +906,7 @@ async function renderCategories() {
                 <span class="category-icon">${categoryIcon(category)}</span>
                 <span>${escapeHtml(category)}</span>
             </button>`).join('');
-        grid.innerHTML = `
-            <button class="category-btn" onclick="openManualCodeEntry()">
-                <span class="category-icon">⌨</span>
-                <span>Wpisz kod</span>
-            </button>` + tiles + `
+        grid.innerHTML = tiles + `
             <button class="category-btn" onclick="showCategory('__all__')">
                 <span class="category-icon">🧾</span>
                 <span>Wszystkie produkty</span>
@@ -1020,6 +1133,9 @@ function showAgeVerification(item) {
         </div>`;
     modal.classList.add('show');
     document.getElementById('ageCheckPin').focus();
+    // Klawiatura ekranowa otwiera się od razu po pokazaniu modala (HUB-362) —
+    // w kasach samoobsługowych numpad jest widoczny bez dodatkowego kliknięcia.
+    openAgeCheckKeyboard();
 }
 
 async function confirmAgeCheck(barcode) {
@@ -1286,6 +1402,20 @@ function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardC
             ${savings > 0 ? `<div class="receipt-payment-row"><span>Zaoszczędzono</span><strong>${Number(savings).toFixed(2)}</strong></div>` : ''}
             ${buyerNip ? `<div class="receipt-payment-row"><span>NIP nabywcy</span><strong>${escapeHtml(buyerNip)}</strong></div>` : ''}
         `;
+    }
+
+    // Reklama na dole paragonu (HUB-348) — jednostka reklamowa w miejscu 'receipt'.
+    const receiptAd = document.getElementById('receiptAd');
+    if (receiptAd) {
+        const ad = bannersFor('receipt')[0];
+        if (!ad) {
+            receiptAd.style.display = 'none';
+            receiptAd.innerHTML = '';
+        } else {
+            receiptAd.style.display = 'block';
+            const scale = Math.min(200, Math.max(50, Number(ad.scale) || 100));
+            receiptAd.innerHTML = `<img src="${window.location.origin}${ad.path}" alt="${escapeHtml(ad.label || 'Reklama')}" style="width: ${scale}%; max-width: 100%; border-radius: 6px;">`;
+        }
     }
 
     document.getElementById('receiptModal').classList.add('show');

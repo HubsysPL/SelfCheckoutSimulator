@@ -33,6 +33,18 @@ body {
     pointer-events: none;
 }
 
+/* Reklama jako tło ekranu powitalnego (HUB-348) */
+.start-ad-banner {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: .22;
+    pointer-events: none;
+}
+.start-screen.has-ad { background: #1f2937; }
+
 .start-content {
     background: white;
     padding: 50px;
@@ -200,7 +212,7 @@ body {
 .remove-btn:hover { color: #e31e24; }
 
 /* Modale */
-.weight-modal, .payment-modal, .receipt-modal {
+.weight-modal, .payment-modal, .receipt-modal, .barcode-modal {
     display: none;
     position: fixed;
     top: 0; left: 0; width: 100%; height: 100%;
@@ -211,11 +223,11 @@ body {
     backdrop-filter: blur(5px);
 }
 
-.weight-modal.show, .payment-modal.show, .receipt-modal.show {
+.weight-modal.show, .payment-modal.show, .receipt-modal.show, .barcode-modal.show {
     display: flex;
 }
 
-.weight-modal-content, .payment-modal-content, .receipt-modal-content {
+.weight-modal-content, .payment-modal-content, .receipt-modal-content, .barcode-modal-content {
     background: white;
     padding: 30px;
     border-radius: 30px;
@@ -224,6 +236,61 @@ body {
     text-align: center;
     box-shadow: 0 20px 50px rgba(0,0,0,0.2);
 }
+
+/* Pasek autoryzacji pracownika (HUB-361) */
+.staff-menu {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding: 10px 16px;
+    background: #0f766e;
+    color: #fff;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(15, 118, 110, .28);
+}
+.staff-menu-badge {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(255,255,255,.2);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 1.05rem;
+}
+.staff-menu-text { display: flex; flex-direction: column; line-height: 1.25; }
+.staff-menu-text strong { font-size: .95rem; }
+.staff-menu-text span { font-size: .78rem; color: rgba(255,255,255,.78); }
+.staff-menu-release {
+    margin-left: auto;
+    background: rgba(255,255,255,.16);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.staff-menu-release:hover { background: rgba(255,255,255,.28); }
+
+/* Reklama na dole paragonu (HUB-348) */
+.receipt-ad {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed #d1d5db;
+    text-align: center;
+}
+
+/* Wpisywanie kodu EAN-13 (HUB-360) */
+.barcode-display {
+    font-size: 2.2rem;
+    font-weight: 700;
+    letter-spacing: .28em;
+    min-height: 3rem;
+    margin: 8px 0 4px;
+    color: #111827;
+    word-break: break-all;
+}
+.barcode-display.empty { color: #9ca3af; letter-spacing: .12em; }
+.barcode-hint { font-size: .82rem; color: #6b7280; margin-bottom: 14px; }
 
 .receipt-demo-notice {
     margin: -2px 0 14px;
@@ -513,6 +580,10 @@ body {
 .pos-summary-label { display: block; font-size: .78rem; color: #6b7280; }
 .pos-summary-total strong { font-size: 2.1rem; font-weight: 800; color: #111827; }
 .pos-summary-savings { font-size: .82rem; color: #e31e24; font-weight: 700; }
+.pos-summary-actions { display: flex; align-items: center; gap: 14px; }
+.pos-code-button { background: #fff; color: #1f2937; border: 2px solid #d1d5db; border-radius: 10px; padding: 12px 20px; font-size: 1rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.pos-code-button:hover { border-color: #1d4ed8; color: #1d4ed8; background: #f5f8ff; }
+.pos-code-button:active { transform: scale(.98); }
 .pos-pay-button { background: #1d4ed8; color: #fff; border: none; border-radius: 10px; padding: 22px 54px; font-size: 1.25rem; font-weight: 800; letter-spacing: .04em; cursor: pointer; }
 .pos-pay-button:hover { background: #1e40af; }
 .pos-pay-button:disabled { background: #9ca3af; cursor: not-allowed; }

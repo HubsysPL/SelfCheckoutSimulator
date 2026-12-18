@@ -24,6 +24,13 @@
         "timeout",
         "cancel"
       ],
+      "optionLabels": {
+        "approve": "Akceptacja — płatność przechodzi",
+        "decline": "Odrzucenie — terminal odmawia",
+        "error": "Błąd techniczny terminala",
+        "timeout": "Brak odpowiedzi (timeout)",
+        "cancel": "Anulowanie przez klienta"
+      },
       "default": "approve"
     }
   },

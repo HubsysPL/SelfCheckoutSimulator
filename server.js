@@ -338,7 +338,13 @@ async function bootstrapBundledPlugins() {
             } catch (error) { continue; }
         }
         if (!state[manifest.id]) {
-            state[manifest.id] = { enabled: manifest.defaultEnabled === true, installedAt: new Date().toISOString(), config: {} };
+            // Konfiguracja startuje od wartości domyślnych z manifestu (np. scenariusz terminala).
+            const schema = manifest.config && typeof manifest.config === 'object' ? manifest.config : {};
+            const defaultConfig = {};
+            for (const [key, definition] of Object.entries(schema)) {
+                if (definition && definition.default !== undefined) defaultConfig[key] = definition.default;
+            }
+            state[manifest.id] = { enabled: manifest.defaultEnabled === true, installedAt: new Date().toISOString(), config: defaultConfig };
             changed = true;
         }
     }
@@ -727,8 +733,10 @@ const ANNOUNCEMENTS_DIR = path.join(MEDIA_DIR, 'announcements');
 const DEFAULT_ANNOUNCEMENT_CONFIG = {
     enabled: false,
     music: true,
+    musicMode: 'generated',
+    musicTrackUrl: '',
     musicVariant: 'auto',
-    musicVolume: 0.25,
+    musicVolume: 0.5,
     announcementsEnabled: false,
     announcementVolume: 0.9,
     announcementIntervalMinutes: 30,
@@ -738,8 +746,10 @@ function normalizeAnnouncementConfig(raw) {
     const config = { ...DEFAULT_ANNOUNCEMENT_CONFIG, ...(raw && typeof raw === 'object' ? raw : {}) };
     config.enabled = config.enabled === true;
     config.music = config.music !== false;
+    config.musicMode = config.musicMode === 'file' ? 'file' : 'generated';
+    config.musicTrackUrl = typeof config.musicTrackUrl === 'string' && config.musicTrackUrl.startsWith('/') ? config.musicTrackUrl : '';
     config.musicVariant = ANNOUNCEMENT_VARIANTS.includes(config.musicVariant) ? config.musicVariant : 'auto';
-    config.musicVolume = Math.min(1, Math.max(0, Number(config.musicVolume ?? 0.25)));
+    config.musicVolume = Math.min(1, Math.max(0, Number(config.musicVolume ?? 0.5)));
     config.announcementVolume = Math.min(1, Math.max(0, Number(config.announcementVolume ?? 0.9)));
     config.announcementsEnabled = config.announcementsEnabled === true;
     config.announcementIntervalMinutes = Math.min(240, Math.max(1, Number(config.announcementIntervalMinutes) || 30));
@@ -753,6 +763,30 @@ app.get('/api/announcements/config', async (req, res) => {
 app.post('/api/announcements/config', requireAdmin, async (req, res) => {
     const config = normalizeAnnouncementConfig(req.body || {});
     if (!await writeJson('announcements.json', config)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać konfiguracji.' });
+    res.json({ success: true, data: config });
+});
+// Muzyka tła wgrana przez administratora (HUB-358) — plik MP3/WAV/OGG/M4A
+// odtwarzany w pętli przez POS. Bez wgranego pliku działa muzyka generowana.
+app.post('/api/announcements/music', requireAdmin, announcementUpload.single('audio'), async (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, message: 'Wybierz plik muzyki (MP3, WAV, OGG lub M4A).' });
+    await fs.mkdir(ANNOUNCEMENTS_DIR, { recursive: true });
+    const extension = path.extname(req.file.originalname).toLowerCase() || '.mp3';
+    const fileName = `muzyka-tla-${Date.now()}${extension}`;
+    await fs.writeFile(path.join(ANNOUNCEMENTS_DIR, fileName), req.file.buffer);
+    const config = normalizeAnnouncementConfig(await readJson('announcements.json'));
+    config.musicMode = 'file';
+    config.musicTrackUrl = `/media/announcements/${fileName}`;
+    await writeJson('announcements.json', config);
+    res.json({ success: true, data: config });
+});
+app.delete('/api/announcements/music', requireAdmin, async (req, res) => {
+    const config = normalizeAnnouncementConfig(await readJson('announcements.json'));
+    if (config.musicTrackUrl && config.musicTrackUrl.startsWith('/media/announcements/')) {
+        await fs.rm(path.join(MEDIA_DIR, 'announcements', path.basename(config.musicTrackUrl)), { force: true });
+    }
+    config.musicMode = 'generated';
+    config.musicTrackUrl = '';
+    await writeJson('announcements.json', config);
     res.json({ success: true, data: config });
 });
 app.get('/api/announcements', async (req, res) => {
@@ -1015,17 +1049,51 @@ app.delete('/api/products/:barcode', requireAdmin, async (req, res) => {
 });
 
 // --- BANNER & LOGO UPLOAD ---
+// Jednostka reklamowa (HUB-348): grafika z własną konfiguracją — miejsce
+// wyświetlania (ekran powitalny / pasek POS / dół paragonu), nazwa, link
+// oraz skala dopasowana do dostępnej przestrzeni.
+const BANNER_PLACEMENTS = ['top', 'start', 'receipt'];
+function normalizeBanner(raw) {
+    const banner = raw && typeof raw === 'object' ? raw : {};
+    return {
+        id: banner.id,
+        path: typeof banner.path === 'string' ? banner.path : '',
+        label: typeof banner.label === 'string' ? banner.label.slice(0, 80) : '',
+        placement: BANNER_PLACEMENTS.includes(banner.placement) ? banner.placement : 'top',
+        link: typeof banner.link === 'string' && /^https?:\/\//i.test(banner.link) ? banner.link.slice(0, 300) : '',
+        scale: Math.min(200, Math.max(50, Number(banner.scale) || 100))
+    };
+}
 app.post('/api/upload-product-image', requireAdmin, upload.single('image'), (req, res) => res.json({ success: true, imagePath: '/src/images/' + req.file.filename }));
 app.post('/api/upload-logo', requireAdmin, upload.single('logo'), (req, res) => res.json({ success: true, logoPath: '/media/' + req.file.filename }));
-app.get('/api/banners', async (req, res) => res.json(await readJson('banners.json')));
+app.get('/api/banners', async (req, res) => {
+    const banners = await readJson('banners.json');
+    res.json((Array.isArray(banners) ? banners : []).map(normalizeBanner));
+});
 app.post('/api/upload-banner', requireAdmin, parseBannerUpload, async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, message: 'Wybierz baner PNG, JPG lub WebP.' });
     let banners = await readJson('banners.json');
     if (!Array.isArray(banners)) banners = [];
-    const b = { id: Date.now(), path: '/src/banners/' + req.file.filename };
+    const b = normalizeBanner({
+        id: Date.now(),
+        path: '/src/banners/' + req.file.filename,
+        label: req.body?.label,
+        placement: req.body?.placement,
+        link: req.body?.link,
+        scale: req.body?.scale
+    });
     banners.push(b);
     await writeJson('banners.json', banners);
     res.json({ success: true, banner: b });
+});
+app.patch('/api/banners/:id', requireAdmin, async (req, res) => {
+    const banners = await readJson('banners.json');
+    const list = Array.isArray(banners) ? banners : [];
+    const index = list.findIndex(item => String(item.id) === String(req.params.id));
+    if (index < 0) return res.status(404).json({ success: false, message: 'Nie znaleziono jednostki reklamowej.' });
+    list[index] = normalizeBanner({ ...list[index], ...req.body, id: list[index].id, path: list[index].path });
+    await writeJson('banners.json', list);
+    res.json({ success: true, banner: list[index] });
 });
 app.delete('/api/banners/:id', requireAdmin, async (req, res) => {
     let banners = await readJson('banners.json');

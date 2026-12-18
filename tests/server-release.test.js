@@ -167,11 +167,15 @@ test('release smoke: core server features and authorization', async () => {
 
     // HUB-345: spójny odstęp pionowy między kartami w kolumnie panelu.
     assert.ok(adminMarkupNetwork.includes('.card + .card'), 'admin panel spaces cards consistently');
-    assert.ok(adminMarkupNetwork.includes('paymentTerminalScenarioField'), 'admin panel shows the terminal scenario picker');
 
-    // HUB-340: emulator terminala — autozapis przełącznika i widoczny stan w POS.
-    assert.ok(adminMarkupNetwork.includes('autosaveTerminalEmulator'), 'admin panel autosaves the terminal emulator switch');
-    assert.ok(posScript.includes('paymentTerminalEmulator'), 'POS reads the terminal emulator setting');
+    // HUB-357: ustawienia terminala są w konfiguracji wtyczki, nie w Ustawieniach.
+    assert.ok(!adminMarkupNetwork.includes('paymentTerminalScenarioField'), 'terminal scenario picker left the settings tab');
+    assert.ok(adminMarkupNetwork.includes('pluginConfigControls'), 'admin panel renders plugin configuration controls');
+    assert.ok(adminMarkupNetwork.includes('savePluginConfig'), 'admin panel saves plugin configuration');
+    assert.ok(adminMarkupNetwork.includes('enablePlugin'), 'admin panel enables and disables plugins');
+    assert.ok(adminMarkupNetwork.includes('disablePlugin'), 'admin panel disables plugins');
+    assert.ok(posScript.includes('payment-terminal-simulator'), 'POS reads the terminal emulator plugin state');
+    assert.ok(posScript.includes('terminalPlugin.config?.scenario'), 'POS takes the terminal scenario from the plugin configuration');
     assert.ok(posScript.includes('Terminal płatniczy (symulator)'), 'POS shows the simulator hint in the payment modal');
 
     // HUB-346: muzyka startuje po geście użytkownika, komunikaty mają własną głośność.
@@ -194,7 +198,6 @@ test('release smoke: core server features and authorization', async () => {
     }
     assert.ok(!/ingenico|verifone|paypass|amex|visa|mastercard/i.test(terminalModule), 'terminal emulator stays neutral — no operator brands');
     assert.ok(posScript.includes('terminalEmulator.authorize'), 'POS asks the terminal emulator before committing the transaction');
-    assert.ok(adminMarkupNetwork.includes('settingPaymentTerminalEmulator'), 'admin panel includes the terminal emulator switch');
 
     // Katalog wtyczek — API dla panelu admina i publiczny widok dla kasy POS.
     const pluginCatalog = await json('/api/plugins', { cookie: admin.cookie });
@@ -213,7 +216,51 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(posScript.includes('loadEnabledPlugins'), 'POS loads enabled plugins');
     assert.ok(posScript.includes('/plugins/enabled'), 'POS reads the public enabled plugins endpoint');
 
-    // HUB-343: klawiatura ekranowa dla pól dotykowych (NIP, PIN pracownika, PIN systemowy).
+    // HUB-360: wpisywanie EAN-13 przez modal z numpadem (zamiast bannera skanera).
+    for (const feature of ['barcodeModal', 'barcodeDisplay', 'barcodeNumpad', 'appendBarcodeDigit', 'submitBarcodeEntry']) {
+        assert.ok(posMarkup.includes(feature), `POS markup includes ${feature}`);
+    }
+    assert.ok(!posMarkup.includes('Zeskanuj kod kreskowy lub wybierz produkt'), 'the scanner banner is gone from the POS screen');
+    assert.ok(posMarkup.includes('pos-code-button'), 'POS shows the EAN entry button');
+    for (const feature of ['openBarcodeEntry', 'closeBarcodeEntry', 'renderBarcodeDraft']) {
+        assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
+    }
+
+    // HUB-361: autoryzacja pracownika daje sesję i widoczny pasek.
+    for (const feature of ['staffApproval', 'grantStaffApproval', 'renderStaffMenu', 'releaseStaffApproval']) {
+        assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
+    }
+    assert.ok(posMarkup.includes('staffMenu'), 'POS markup includes the staff authorization bar');
+
+    // HUB-348: jednostki reklamowe z miejscem wyświetlania i skalą.
+    const bannerRes = await json('/api/banners');
+    assert.equal(bannerRes.response.status, 200, 'banners can be listed');
+    assert.ok(Array.isArray(bannerRes.data), 'banners endpoint returns a list');
+    for (const feature of ['bannersFor', 'renderStartAd', 'receiptAd']) {
+        assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
+    }
+    for (const feature of ['bannerPlacement', 'bannerLabel', 'bannerScale', 'saveBanner']) {
+        assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+    }
+
+    // HUB-358: muzyka — głośność naprawiona i tryb wgranego pliku.
+    assert.ok(announcementsJs.includes('musicMode'), 'announcements module knows the music source mode');
+    assert.ok(announcementsJs.includes('startTrackLoop'), 'announcements module loops an uploaded track');
+    const musicConfig = await json('/api/announcements/config', { cookie: admin.cookie });
+    assert.equal(musicConfig.response.status, 200, 'announcement config can be read');
+    assert.equal(musicConfig.data.data.musicMode, 'generated', 'music defaults to the generated mode');
+    assert.ok(musicConfig.data.data.musicVolume >= 0.5, 'music default volume is audible');
+    for (const feature of ['announcementMusicMode', 'uploadAnnouncementMusic', 'announcementMusicFile']) {
+        assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+    }
+
+    // HUB-355/356/359: zakładki z ikonami, nowy interfejs i stopka z autorem.
+    for (const feature of ['admin-tabs', 'tab-icon', 'admin-header', 'admin-footer']) {
+        assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+    }
+    assert.ok(adminMarkupNetwork.includes('lukaszskowronski.pl'), 'admin panel links to the author portfolio');
+
+    // HUB-343: klawiatura ekranowa — moduł udostępnia API dla POS.
     assert.equal((await request('/on-screen-keyboard.js')).status, 200, 'on-screen keyboard module is served');
     const keyboardModule = await (await request('/on-screen-keyboard.js')).text();
     for (const feature of ['onScreenKeyboard', 'oskNumpad', 'oskOk', 'oskCancel']) assert.ok(keyboardModule.includes(feature), `keyboard module includes ${feature}`);

@@ -15,20 +15,28 @@
     'use strict';
 
     // --- Warianty muzyki: skala, tempo, barwa ---
+    // gain to amplituda tonu przed pomnożeniem przez musicVolume — wartości
+    // poniżej ~0.1 były praktycznie niesłyszalne (HUB-358).
     const MUSIC_VARIANTS = {
-        morning:   { label: 'Poranek',     scale: [0, 2, 4, 7, 9],        tempo: 0.62, wave: 'sine',     gain: 0.035 },
-        daytime:   { label: 'Dzień',       scale: [0, 2, 4, 5, 7, 9],     tempo: 0.52, wave: 'triangle', gain: 0.035 },
-        evening:   { label: 'Wieczór',     scale: [0, 3, 5, 7, 10],       tempo: 0.42, wave: 'sine',     gain: 0.032 },
-        holiday:   { label: 'Świąteczny',  scale: [0, 2, 4, 5, 7, 9, 11], tempo: 0.46, wave: 'triangle', gain: 0.038 },
-        festive:   { label: 'Sylwester',   scale: [0, 2, 4, 6, 7, 9, 11], tempo: 0.56, wave: 'square',   gain: 0.026 }
+        morning:   { label: 'Poranek',     scale: [0, 2, 4, 7, 9],        tempo: 0.62, wave: 'sine',     gain: 0.16 },
+        daytime:   { label: 'Dzień',       scale: [0, 2, 4, 5, 7, 9],     tempo: 0.52, wave: 'triangle', gain: 0.15 },
+        evening:   { label: 'Wieczór',     scale: [0, 3, 5, 7, 10],       tempo: 0.42, wave: 'sine',     gain: 0.14 },
+        holiday:   { label: 'Świąteczny',  scale: [0, 2, 4, 5, 7, 9, 11], tempo: 0.46, wave: 'triangle', gain: 0.17 },
+        festive:   { label: 'Sylwester',   scale: [0, 2, 4, 6, 7, 9, 11], tempo: 0.56, wave: 'square',   gain: 0.12 }
     };
+
+    // Interwał między kolejnymi tonami (ms) — ton trwa przez cały interwał,
+    // dzięki czemu muzyka płynnie przechodzi z dźwięku do dźwięku.
+    const musicInterval = variant => Math.round(1000 / (variant.tempo || 0.5)) * 2;
 
     const state = {
         config: {
             enabled: false,
             music: true,
+            musicMode: 'generated',
+            musicTrackUrl: '',
             musicVariant: 'auto',
-            musicVolume: 0.25,
+            musicVolume: 0.5,
             announcementsEnabled: false,
             announcementVolume: 0.9,
             announcementIntervalMinutes: 30,
@@ -37,6 +45,7 @@
         audioContext: null,
         musicTimer: null,
         musicStep: 0,
+        trackAudio: null,
         announcementTimer: null,
         announcementIndex: 0,
         announcements: [],
@@ -73,30 +82,37 @@
         return state.audioContext;
     }
 
-    /** Odtwarza pojedynczy ton muzyki tła. */
+    /** Odtwarza pojedynczy ton muzyki tła (akord: tonika + kwinta). */
     function playMusicStep(variant) {
         const ctx = getContext();
         if (!ctx) return;
         if (ctx.state === 'suspended') ctx.resume().catch(() => {});
         const now = ctx.currentTime + 0.02;
+        const duration = musicInterval(variant) / 1000;
         const note = variant.scale[state.musicStep % variant.scale.length];
         const frequency = 220 * Math.pow(2, note / 12);
-        const oscillator = ctx.createOscillator();
-        const gain = ctx.createGain();
+        const peak = Math.max(0.02, variant.gain * (state.config.musicVolume ?? 0.5));
         const filter = ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.value = 1600;
-        oscillator.type = variant.wave;
-        oscillator.frequency.value = frequency;
-        const peak = variant.gain * (state.config.musicVolume ?? 0.5);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), now + 0.4);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
-        oscillator.connect(filter);
-        filter.connect(gain);
-        gain.connect(ctx.destination);
-        oscillator.start(now);
-        oscillator.stop(now + 2.3);
+        filter.frequency.value = 2200;
+        filter.connect(ctx.destination);
+
+        // Dwa głosy: tonika i kwinta — daje pełniejszy, mniej „metaliczny” dźwięk.
+        [1, 1.5].forEach((ratio, index) => {
+            const oscillator = ctx.createOscillator();
+            const gain = ctx.createGain();
+            oscillator.type = variant.wave;
+            oscillator.frequency.value = frequency * ratio;
+            const voicePeak = peak * (index === 0 ? 1 : 0.45);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(voicePeak, now + 0.12);
+            gain.gain.setValueAtTime(voicePeak, now + duration * 0.55);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            oscillator.connect(gain);
+            gain.connect(filter);
+            oscillator.start(now);
+            oscillator.stop(now + duration + 0.05);
+        });
         state.musicStep += 1;
     }
 
@@ -107,17 +123,41 @@
         // jest wstrzymany (suspended) i nic nie słychać (HUB-346).
         const ctx = getContext();
         if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        // Tryb pliku: muzyka wgrana przez administratora odtwarzana w pętli (HUB-358).
+        if (state.config.musicMode === 'file' && state.config.musicTrackUrl) {
+            startTrackLoop();
+            return;
+        }
         const variant = MUSIC_VARIANTS[resolveVariant()] || MUSIC_VARIANTS.daytime;
         playMusicStep(variant);
         state.musicTimer = setInterval(() => {
             if (!state.config.enabled || !state.config.music) { stopMusic(); return; }
             playMusicStep(MUSIC_VARIANTS[resolveVariant()] || variant);
-        }, Math.round(1000 / (variant.tempo || 0.5)) * 2);
+        }, musicInterval(variant));
+    }
+
+    /** Odtwarza wgrany plik muzyki w pętli (zastępuje ton generowany). */
+    function startTrackLoop() {
+        stopTrack();
+        const audio = new Audio(state.config.musicTrackUrl);
+        audio.loop = true;
+        audio.volume = Math.min(1, Math.max(0, state.config.musicVolume ?? 0.5));
+        audio.play().catch(error => console.error('Muzyka tła:', error.message));
+        state.trackAudio = audio;
+    }
+
+    function stopTrack() {
+        if (state.trackAudio) {
+            state.trackAudio.pause();
+            state.trackAudio.src = '';
+            state.trackAudio = null;
+        }
     }
 
     function stopMusic() {
         if (state.musicTimer) clearInterval(state.musicTimer);
         state.musicTimer = null;
+        stopTrack();
     }
 
     function stopAnnouncements() {
