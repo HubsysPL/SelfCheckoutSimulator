@@ -98,23 +98,61 @@
         .wifi-bars span:nth-child(2) { height: 5px; }
         .wifi-bars span:nth-child(3) { height: 8px; }
         .wifi-bars span:nth-child(4) { height: 10px; }
+        .screen.booting .screen-top { display: none; }
+        .screen-body.boot-full {
+            padding: 0;
+            align-items: stretch;
+            justify-content: stretch;
+        }
         .boot-screen {
             width: 100%;
             height: 100%;
-            background: #090d16;
+            flex: 1;
+            background: radial-gradient(circle at top left, #111827 0%, #070b12 80%);
             color: #4ade80;
             font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 0.74rem;
-            padding: 12px 14px;
+            font-size: 0.78rem;
+            padding: 18px 22px;
             display: flex;
             flex-direction: column;
-            justify-content: center;
-            align-items: flex-start;
+            justify-content: space-between;
+            align-items: stretch;
             text-align: left;
-            gap: 4px;
+            animation: bootFadeIn 0.35s ease-out;
         }
+        @keyframes bootFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .boot-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(74, 222, 128, 0.22);
+            padding-bottom: 6px;
+        }
+        .boot-lines {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin: 6px 0;
+        }
+        .boot-line { animation: bootLineIn 0.2s ease-out; }
+        @keyframes bootLineIn { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: translateX(0); } }
         .boot-screen .boot-dim { color: #94a3b8; }
-        .boot-screen .boot-egg { color: #fbbf24; margin-top: 4px; }
+        .boot-screen .boot-egg { color: #fbbf24; font-weight: 600; }
+        .boot-cursor { display: inline-block; width: 7px; animation: blinkCursor 0.8s steps(2) infinite; }
+        @keyframes blinkCursor { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+        .boot-bar-track {
+            width: 100%;
+            height: 6px;
+            background: #1e293b;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .boot-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #22c55e, #38bdf8);
+            border-radius: 999px;
+            transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+        }
         .update-progress-track {
             width: 82%;
             height: 10px;
@@ -124,9 +162,12 @@
         }
         .update-progress-fill {
             height: 100%;
-            background: linear-gradient(90deg, #0284c7, #22c55e);
-            transition: width 0.25s ease;
+            background: linear-gradient(90deg, #0284c7, #22c55e, #0284c7);
+            background-size: 200% 100%;
+            animation: updateShimmer 1.4s linear infinite;
+            transition: width 0.35s ease;
         }
+        @keyframes updateShimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
         .conn-dot {
             display: inline-block;
             width: 8px;
@@ -712,15 +753,23 @@
             }
         }, 1000);
 
+        let bootStep = 1;
+        let bootTimers = [];
         function runBootSequence() {
+            bootTimers.forEach(t => clearTimeout(t));
+            bootTimers = [];
             phase = 'BOOT';
+            bootStep = 1;
             renderScreen();
-            setTimeout(() => {
+            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 2; renderScreen(); } }, 2200));
+            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 3; renderScreen(); } }, 4800));
+            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 4; renderScreen(); } }, 7400));
+            bootTimers.push(setTimeout(() => {
                 if (phase === 'BOOT') {
                     phase = activeRequest ? (activeRequest.method === 'BLIK' ? 'BLIK_CODE' : 'WAIT_CARD') : 'IDLE';
                     renderScreen();
                 }
-            }, 1900);
+            }, 10000));
         }
 
         function startTerminalUpdate(targetVersion) {
@@ -757,22 +806,54 @@
         }
 
         function renderScreen() {
+            const screenEl = document.querySelector('.screen');
             const body = document.getElementById('screenBody');
             const nfcPad = document.getElementById('nfcPad');
             const chipBtn = document.getElementById('chipBtn');
             nfcPad.classList.toggle('active', phase === 'WAIT_CARD');
             chipBtn.disabled = phase !== 'WAIT_CARD';
-            body.classList.remove('idle-ad', 'cart-split');
+            screenEl?.classList.toggle('booting', phase === 'BOOT' || phase === 'DIAG');
+            body.classList.remove('idle-ad', 'cart-split', 'boot-full');
 
             if (phase === 'BOOT') {
-                setLeds('wait');
-                body.innerHTML = `
-                    <div class="boot-screen">
-                        <div><strong>TERMINAL OS v${escapeHtml(terminalVersion)}</strong> · ${escapeHtml(posId)}</div>
-                        <div class="boot-dim">INIT CRYPTO... OK | NFC... READY | BLIK... READY</div>
-                        <div class="boot-dim">ŁĄCZENIE Z SERWEREM SKLEPU... OK</div>
-                        <div class="boot-egg">${escapeHtml(bootEggLine)}</div>
-                    </div>`;
+                body.classList.add('boot-full');
+                const leds = [1, 2, 3, 4].map(n => document.getElementById(`led${n}`));
+                leds.forEach((l, i) => { l.className = i < bootStep ? 'led on-green' : 'led'; });
+                const pct = [18, 48, 82, 100][bootStep - 1] || 100;
+                const stepMessages = [
+                    `▸ Inicjalizacja sprzętu i wyświetlacza... <span class="boot-dim">OK</span>`,
+                    `▸ Moduł kryptograficzny: <span class="boot-dim">OK</span> · NFC: <span class="boot-dim">AKTYWNY</span>`,
+                    `▸ Kanał BLIK i połączenie z ${escapeHtml(posId)}: <span class="boot-dim">GOTOWY</span>`,
+                    `★ ${escapeHtml(bootEggLine)}`
+                ];
+                const existingBoot = body.querySelector('.boot-screen');
+                if (!existingBoot) {
+                    body.innerHTML = `
+                        <div class="boot-screen">
+                            <div class="boot-header">
+                                <strong>TERMINAL OS v${escapeHtml(terminalVersion)}</strong>
+                                <span class="boot-dim" id="bootPct">${pct}%</span>
+                            </div>
+                            <div class="boot-lines" id="bootLines">
+                                <div class="boot-line">${stepMessages[0]}</div>
+                                <span class="boot-cursor" id="bootCursor">_</span>
+                            </div>
+                            <div class="boot-bar-track"><div class="boot-bar-fill" id="bootBarFill" style="width:${pct}%"></div></div>
+                        </div>`;
+                } else {
+                    const pctEl = document.getElementById('bootPct');
+                    const barEl = document.getElementById('bootBarFill');
+                    const linesEl = document.getElementById('bootLines');
+                    const cursorEl = document.getElementById('bootCursor');
+                    if (pctEl) pctEl.textContent = `${pct}%`;
+                    if (barEl) barEl.style.width = `${pct}%`;
+                    if (linesEl && cursorEl && linesEl.querySelectorAll('.boot-line').length < bootStep) {
+                        const line = document.createElement('div');
+                        line.className = bootStep === 4 ? 'boot-line boot-egg' : 'boot-line';
+                        line.innerHTML = stepMessages[bootStep - 1];
+                        linesEl.insertBefore(line, cursorEl);
+                    }
+                }
                 return;
             }
 
@@ -790,6 +871,7 @@
             }
 
             if (phase === 'DIAG') {
+                body.classList.add('boot-full');
                 setLeds('idle');
                 body.innerHTML = `
                     <div class="boot-screen">
