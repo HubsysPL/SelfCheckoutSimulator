@@ -44,6 +44,10 @@
     </div>
 
     <div class="container pos-layout">
+        <!-- Wizualna blokada kasy podczas operacji wymagającej pracownika
+             (pomoc, zmiana ilości, usunięcie pozycji) — HUB-361.
+             Komunikat pokazywany jest paskiem alertu u góry ekranu. -->
+        <div id="posLockOverlay" class="pos-lock-overlay" style="display:none;" role="alertdialog" aria-live="assertive"></div>
         <!-- Pasek autoryzacji pracownika (HUB-361) — pojawia się po potwierdzeniu PIN-em -->
         <div id="staffMenu" class="staff-menu" style="display:none;" role="status"></div>
         <!-- Górny pasek -->

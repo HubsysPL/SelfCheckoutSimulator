@@ -237,6 +237,17 @@ body {
     box-shadow: 0 20px 50px rgba(0,0,0,0.2);
 }
 
+/* Wizualna blokada kasy POS podczas operacji pracownika (HUB-361).
+   Z-index poniżej klawiatury ekranowej (13000), żeby PIN dało się wprowadzić. */
+.pos-lock-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 12500;
+    background: rgba(15, 23, 42, .55);
+    backdrop-filter: blur(2px);
+    display: none;
+}
+
 /* Pasek autoryzacji pracownika (HUB-361) */
 .staff-menu {
     display: none;
@@ -277,6 +288,26 @@ body {
     padding-top: 12px;
     border-top: 1px dashed #d1d5db;
     text-align: center;
+}
+
+/* Pole PIN w modalu potwierdzenia wieku — gwiazdki, bez tła (HUB-364). */
+.age-pin-display {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 14px 0 4px;
+    padding: 10px 4px;
+    border: none;
+    border-bottom: 1px solid transparent;
+    background: transparent;
+    color: #1b1f24;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 2.2rem;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: .3em;
+    min-height: 58px;
+    outline: none;
 }
 
 /* Wpisywanie kodu EAN-13 (HUB-360) */
@@ -359,6 +390,7 @@ body {
     border-radius: 15px;
     cursor: pointer;
     min-width: 180px;
+    white-space: nowrap;
     transition: transform 0.1s;
 }
 
@@ -626,7 +658,7 @@ body {
     font-weight: 600;
     font-size: .98rem;
     line-height: 1.35;
-    z-index: 11000;
+    z-index: 12600;
     display: none;
     max-width: min(760px, 88vw);
     text-align: center;
@@ -755,16 +787,26 @@ body {
 
 .osk-input {
     width: 100%;
-    padding: 12px;
-    font-size: 1.1rem;
-    border: 2px solid #d1d5db;
-    border-radius: 8px;
+    padding: 8px 4px;
+    /* Pole PIN-u pokazuje gwiazdki i nie ma tła — tak jak pola w modalu
+       wagi i ilości (styl .field-plain). */
+    -webkit-text-security: disc;
+    text-security: disc;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid transparent;
+    border-radius: 0;
+    color: #1b1f24;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 2rem;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: .3em;
     outline: none;
-    font-family: inherit;
     box-sizing: border-box;
     margin-bottom: 12px;
-    text-align: left;
 }
+.osk-input::placeholder { color: #c3c8cf; font-weight: 600; letter-spacing: .1em; }
 
 /* Numpad klawiatury ekranowej — siatka 3 kolumn (jak .numpad), inaczej
    wszystkie klawisze lądowały w jednym rzędzie i były nieklikalne. */

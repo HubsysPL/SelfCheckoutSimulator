@@ -325,8 +325,27 @@ test('release smoke: core server features and authorization', async () => {
     // Dla pól cyfrowych (PIN, EAN) klawiatura pokazuje tylko cyfry — pełna
     // klawiatura literowa wychodziła poza ekran kasy.
     assert.ok(keyboardModule.includes('digitsOnly'), 'keyboard adapts to numeric fields');
-    for (const feature of ['openBuyerNipKeyboard', 'openAgeCheckKeyboard', 'openSystemControlKeyboard']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
+    for (const feature of ['openBuyerNipKeyboard', 'openSystemControlKeyboard']) assert.ok(posScript.includes(feature), `POS script includes ${feature}`);
     assert.ok(!posScript.includes('prompt('), 'POS no longer relies on the browser prompt() for PIN entry');
+
+    // HUB-364: gwiazdki PIN-u — pole klawiatury jest maskowane, a wartość
+    // trafia do elementu docelowego (ukrytego inputa).
+    assert.ok(keyboardModule.includes('renderValue'), 'keyboard renders the masked value');
+    assert.ok(keyboardModule.includes('targetInput'), 'keyboard writes the value to the target field');
+    assert.ok(keyboardModule.includes("type = 'password'"), 'keyboard masks the entered code');
+    assert.ok(posAppCss.includes('-webkit-text-security'), 'keyboard input masks the value with dots');
+    assert.ok(posAppCss.includes('.osk-input'), 'keyboard input has its own style');
+
+    // HUB-361: blokada kasy podczas operacji pracownika.
+    assert.ok(posScript.includes('setPosLocked'), 'POS script includes setPosLocked');
+    assert.ok(posScript.includes('posLockOverlay'), 'POS script references the lock overlay');
+    assert.ok(posMarkup.includes('posLockOverlay'), 'POS markup includes the lock overlay');
+
+    // HUB-364: potwierdzenie wieku ma własny numpad (bez nakładania modalów).
+    assert.ok(posScript.includes('numpadMarkup'), 'POS script includes a shared numpad builder');
+    assert.ok(posScript.includes('appendAgeCheckDigit'), 'age verification has its own numpad');
+    assert.ok(!posScript.includes('openAgeCheckKeyboard'), 'age verification no longer opens a second overlay');
+    assert.ok(posScript.includes('alertHideTimer'), 'POS keeps a single alert timer');
 
     // HUB-336: pełny CRUD produktów, promocji i kart.
     const productRes = await json('/api/products', { cookie: admin.cookie });

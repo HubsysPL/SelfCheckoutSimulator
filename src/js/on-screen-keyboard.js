@@ -3,7 +3,9 @@
     'use strict';
 
     let keyboardContainer = null;
-    let keyboardInput = null;
+    let displayInput = null;
+    let targetInput = null;
+    let currentValue = '';
     let currentConfig = null;
     // Klik, który otwiera klawiaturę, dociera również do handlera 'klik poza
     // zamyka' (faza bubble) — bez tej flagi klawiatura otwierała się i
@@ -33,11 +35,13 @@
         header.appendChild(closeBtn);
 
         const input = document.createElement('input');
-        input.type = 'text';
+        input.type = 'password';
         input.id = 'keyboard-input';
         input.readOnly = true;
         input.value = '';
         input.className = 'osk-input';
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('aria-label', 'Wprowadzany kod');
 
         const keysContainer = document.createElement('div');
         keysContainer.className = 'osk-row oskNumpad';
@@ -85,64 +89,69 @@
         container.appendChild(cancelBtn);
         document.body.appendChild(container);
         keyboardContainer = container;
-        keyboardInput = input;
+        displayInput = input;
     }
 
     function openKeyboard(config) {
         currentConfig = config || {};
         if (!keyboardContainer) createKeyboard();
-        keyboardInput = keyboardContainer.querySelector('#keyboard-input') || keyboardInput;
-        keyboardInput.value = '';
+        currentValue = '';
 
         const titleEl = keyboardContainer.querySelector('.osk-title');
         if (titleEl && currentConfig.title) titleEl.textContent = currentConfig.title;
 
+        // Element docelowy (np. ukryty input z PIN-em) — wartość trafia do
+        // niego, a widoczne pole klawiatury pokazuje ją maską (gwiazdki).
         const target = currentConfig.target;
-        if (typeof target === 'string') {
-            keyboardInput = document.getElementById(target) || keyboardInput;
-        } else if (target && target instanceof Element) {
-            keyboardInput = target;
-        }
+        targetInput = typeof target === 'string'
+            ? document.getElementById(target)
+            : (target && target instanceof Element ? target : null);
 
+        renderValue();
         keyboardContainer.style.display = 'flex';
         ignoreOutsideClose = true;
         setTimeout(() => { ignoreOutsideClose = false; }, 0);
-        if (keyboardInput) keyboardInput.focus();
+        if (displayInput) displayInput.focus();
+    }
+
+    function renderValue() {
+        if (displayInput) displayInput.value = currentValue;
+        if (targetInput) targetInput.value = currentValue;
+        if (currentConfig.onChange) currentConfig.onChange(currentValue);
     }
 
     function closeKeyboard() {
         if (keyboardContainer) {
             keyboardContainer.style.display = 'none';
         }
-        keyboardInput = null;
+        targetInput = null;
+        currentValue = '';
         currentConfig = null;
     }
 
     function pressKey(key) {
-        if (!keyboardInput) return;
-        if (key === '⌫') {
-            keyboardInput.value = keyboardInput.value.slice(0, -1);
-            if (currentConfig.onChange) currentConfig.onChange(keyboardInput.value);
+        if (key === '\u232B') {
+            currentValue = currentValue.slice(0, -1);
+            renderValue();
         } else if (key === 'C') {
-            keyboardInput.value = '';
-            if (currentConfig.onChange) currentConfig.onChange('');
+            currentValue = '';
+            renderValue();
         } else if (key === ' ') {
-            keyboardInput.value += ' ';
-            if (currentConfig.onChange) currentConfig.onChange(keyboardInput.value);
-        } else if (key === '✓') {
+            currentValue += ' ';
+            renderValue();
+        } else if (key === '\u2713') {
             submitKeyboard();
         } else {
             if (currentConfig.digitsOnly && !/[0-9]/.test(key)) return;
-            if (currentConfig.maxLength && keyboardInput.value.length >= currentConfig.maxLength) return;
-            keyboardInput.value += key;
-            if (currentConfig.onChange) currentConfig.onChange(keyboardInput.value);
+            if (currentConfig.maxLength && currentValue.length >= currentConfig.maxLength) return;
+            currentValue += key;
+            renderValue();
         }
-        keyboardInput.focus();
+        if (displayInput) displayInput.focus();
     }
 
     function submitKeyboard() {
-        if (!keyboardInput) return;
-        const value = keyboardInput.value;
+        const value = currentValue;
         if (currentConfig.onSubmit) currentConfig.onSubmit(value);
         closeKeyboard();
     }
@@ -150,7 +159,7 @@
     window.addEventListener('click', (e) => {
         if (ignoreOutsideClose) return;
         if (keyboardContainer && keyboardContainer.style.display !== 'none' &&
-            !keyboardContainer.contains(e.target) && keyboardInput && !keyboardInput.contains(e.target)) {
+            !keyboardContainer.contains(e.target) && targetInput && !targetInput.contains(e.target)) {
             closeKeyboard();
         }
     });

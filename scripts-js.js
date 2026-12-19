@@ -27,6 +27,9 @@ const barcodeInput = document.getElementById('barcodeInput');
 // ponownego wpisywania PIN-u. Pasek u góry ekranu pokazuje, kto zatwierdza.
 let staffApproval = null;
 const STAFF_APPROVAL_TTL = 120000;
+// Timer ukrycia komunikatu alertu — jeden na cały ekran, żeby nowy
+// komunikat nie był ukrywany przez timer poprzedniego.
+let alertHideTimer = null;
 
 function staffApprovalActive() {
     if (!staffApproval) return false;
@@ -59,6 +62,27 @@ function renderStaffMenu() {
         <button type="button" class="staff-menu-release" onclick="releaseStaffApproval()">Zakończ autoryzację</button>`;
 }
 
+// Blokada wizualna kasy podczas operacji wymagającej pracownika (HUB-361).
+// Kasa nie może sprzedawać, dopóki pracownik nie zatwierdzi operacji PIN-em.
+// Komunikat pokazywany jest paskiem alertu u góry ekranu (nad overlayem).
+function setPosLocked(locked, title, text) {
+    const overlay = document.getElementById('posLockOverlay');
+    const alert = document.getElementById('alert');
+    if (overlay) overlay.style.display = locked ? 'block' : 'none';
+    document.body.classList.toggle('pos-locked', Boolean(locked));
+    if (!alert) return;
+    if (locked) {
+        clearTimeout(alertHideTimer);
+        alert.textContent = text || title || 'Kasa jest zablokowana do czasu potwierdzenia PIN-em.';
+        alert.className = 'alert warn show';
+        alert.dataset.locked = '1';
+    } else if (alert.dataset.locked === '1') {
+        clearTimeout(alertHideTimer);
+        alert.classList.remove('show');
+        alert.dataset.locked = '';
+    }
+}
+
 // Zwraca Promise<boolean> — true, gdy PIN pracownika został potwierdzony.
 function requestStaffApproval(action) {
     if (staffApprovalActive()) return Promise.resolve(true);
@@ -74,6 +98,8 @@ function requestStaffApproval(action) {
         holder.id = 'staffApprovalPin';
         holder.style.display = 'none';
         document.body.appendChild(holder);
+        // Kasa jest zablokowana na czas wpisywania PIN-u (HUB-361).
+        setPosLocked(true, 'Potwierdzenie PIN-em pracownika', 'Wprowadź PIN, aby zatwierdzić operację.');
         window.onScreenKeyboard.open({
             target: holder,
             title: action === 'help' ? 'Pomoc — PIN pracownika' : 'Zmiana koszyka — PIN pracownika',
@@ -90,6 +116,7 @@ function requestStaffApproval(action) {
                     const result = await res.json();
                     if (!res.ok || !result.success) {
                         showAlert(result.message || 'Nieprawidłowy PIN pracownika.', 'error');
+                        setPosLocked(false);
                         resolve(false);
                         return;
                     }
@@ -97,10 +124,11 @@ function requestStaffApproval(action) {
                     resolve(true);
                 } catch (error) {
                     showAlert('Nie udało się zweryfikować PIN-u.', 'error');
+                    setPosLocked(false);
                     resolve(false);
                 }
             },
-            onCancel: () => { holder.remove(); resolve(false); }
+            onCancel: () => { holder.remove(); setPosLocked(false); resolve(false); }
         });
     });
 }
@@ -114,14 +142,22 @@ async function requestHelp() {
         showAlert('Pomoc jest już wyświetlana — zakończ ją, aby wrócić do sprzedaży.', 'info');
         return;
     }
-    const approved = await requestStaffApproval('help');
-    if (!approved) return;
-    helpLockActive = true;
+    // Komunikat i głos "zaraz podejdzie asystent" od razu po kliknięciu —
+    // pracownik reaguje natychmiast, PIN potwierdza tylko operację (HUB-364).
     showAlert('Połączenie z pracownikiem. Obsługa dołączy do kasy.', 'info');
+    playVoiceEvent('assistance-requested');
+    const approved = await requestStaffApproval('help');
+    if (!approved) {
+        showAlert('hide');
+        return;
+    }
+    helpLockActive = true;
+    setPosLocked(true, 'Pomoc — pracownik przy kasy', 'Sprzedaż jest wstrzymana do zakończenia pomocy.');
     try {
         await pomocPlay();
     } finally {
         helpLockActive = false;
+        setPosLocked(false);
     }
 }
 
@@ -609,7 +645,8 @@ function showStartScreen() {
 }
 
 function pomocPlay() {
-    playVoiceEvent('assistance-requested');
+    // Komunikat głosowy "zaraz podejdzie asystent" odtwarza się od razu po
+    // kliknięciu Pomoc (w requestHelp) — tu tylko potwierdzenie na ekranie.
     showAlert('WEZWANO POMOC! Proszę czekać na asystenta.', 'error');
 }
 
@@ -626,14 +663,19 @@ function showLoading(elementId, show) {
 function showAlert(message, type) {
     const alert = document.getElementById('alert');
     if (!alert) return;
+    // Komunikat blokady kasy ma pierwszeństwo — nie nadpisuj go innym.
+    if (alert.dataset.locked === '1' && type !== 'hide') return;
     if (type === 'hide') {
+        clearTimeout(alertHideTimer);
         alert.classList.remove('show');
         return;
     }
+    // Poprzedni komunikat nie może ukryć nowego — kasujemy jego timer.
+    clearTimeout(alertHideTimer);
     alert.textContent = message;
     alert.className = `alert ${type} show`;
     if (type === 'success' || type === 'info') {
-        setTimeout(() => alert.classList.remove('show'), 3000);
+        alertHideTimer = setTimeout(() => alert.classList.remove('show'), 3000);
     }
 }
 
@@ -1004,20 +1046,6 @@ function openBuyerNipKeyboard() {
     });
 }
 
-function openAgeCheckKeyboard() {
-    if (!window.onScreenKeyboard) { showAlert('Klawiatura ekranowa nie jest dostępna — uruchom aktualizację kasy.', 'error'); return; }
-    window.onScreenKeyboard.open({
-        target: 'ageCheckPin',
-        title: 'PIN pracownika',
-        digitsOnly: true,
-        maxLength: 8,
-        onSubmit: value => {
-            const pinInput = document.getElementById('ageCheckPin');
-            if (pinInput) pinInput.value = value;
-        }
-    });
-}
-
 function openSystemControlKeyboard() {
     if (!window.onScreenKeyboard) { showAlert('Klawiatura ekranowa nie jest dostępna.', 'error'); return; }
     const holder = document.createElement('input');
@@ -1141,6 +1169,16 @@ async function showPaymentModal() {
     modal.classList.add('show');
 }
 
+// Wspólny numpad POS — używany przez modal wagi, ilości i potwierdzenia wieku.
+function numpadMarkup(appendFn, options = {}) {
+    const digits = options.digits || ['1','2','3','4','5','6','7','8','9'];
+    const extra = options.extra || [];
+    return `<div class="numpad">
+        ${digits.map(digit => `<button class="numpad-btn" onclick="${appendFn}('${digit}')">${digit}</button>`).join('')}
+        ${extra.map(item => `<button class="numpad-btn" onclick="${item.fn}" style="${item.style || ''}">${item.label}</button>`).join('')}
+    </div>`;
+}
+
 function showAgeVerification(item) {
     const modal = document.getElementById('paymentModal');
     modal.innerHTML = `
@@ -1148,17 +1186,51 @@ function showAgeVerification(item) {
             <h2>Potwierdzenie wieku ${item.minimumAge}+</h2>
             <p>Pracownik sklepu: sprawdź wiek klienta i wpisz własny PIN.</p>
             <div style="font-size:1.2rem;font-weight:bold;margin:20px 0">${escapeHtml(item.name)}</div>
-            <label for="ageCheckPin">PIN pracownika</label>
-            <input id="ageCheckPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" onfocus="openAgeCheckKeyboard()" readonly placeholder="Dotknij, aby wpisać PIN" class="field-plain" style="width:100%;letter-spacing:8px">
+            <input id="ageCheckPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" readonly placeholder="• • • •" class="age-pin-display" aria-label="PIN pracownika">
             <div id="ageCheckError" style="color:#dc3545;margin-top:8px"></div>
-            <button class="modal-btn confirm" onclick="confirmAgeCheck('${item.barcode}')" style="width:100%;margin-top:16px">Potwierdź wiek</button>
-            <button class="modal-btn cancel" onclick="closePaymentModal()" style="width:100%;margin-top:8px">Anuluj płatność</button>
+            ${numpadMarkup('appendAgeCheckDigit', { digits: ['1','2','3','4','5','6','7','8','9','0'], extra: [
+                { label: 'C', fn: 'clearAgeCheckPin()' },
+                { label: '⌫', fn: 'backspaceAgeCheckDigit()' }
+            ] })}
+            <div class="modal-buttons">
+                <button class="modal-btn confirm" onclick="confirmAgeCheck('${item.barcode}')">✓ Potwierdź wiek</button>
+                <button class="modal-btn cancel" onclick="closePaymentModal()">✗ Anuluj płatność</button>
+            </div>
         </div>`;
     modal.classList.add('show');
-    document.getElementById('ageCheckPin').focus();
-    // Klawiatura ekranowa otwiera się od razu po pokazaniu modala (HUB-362) —
-    // w kasach samoobsługowych numpad jest widoczny bez dodatkowego kliknięcia.
-    openAgeCheckKeyboard();
+    // Własny numpad w modalu — bez globalnej klawiatury ekranowej, która
+    // nakładała się na modal (HUB-364).
+    ageCheckDraft = '';
+    renderAgeCheckPin();
+}
+
+// PIN wpisywany numpadem w modalu potwierdzenia wieku.
+let ageCheckDraft = '';
+
+function renderAgeCheckPin() {
+    const input = document.getElementById('ageCheckPin');
+    if (!input) return;
+    input.value = ageCheckDraft;
+    input.setAttribute('placeholder', ageCheckDraft ? '' : '• • • •');
+}
+
+function appendAgeCheckDigit(digit) {
+    if (ageCheckDraft.length >= 8) return;
+    ageCheckDraft += digit;
+    renderAgeCheckPin();
+    playUiSound('tap');
+}
+
+function backspaceAgeCheckDigit() {
+    ageCheckDraft = ageCheckDraft.slice(0, -1);
+    renderAgeCheckPin();
+    playUiSound('remove');
+}
+
+function clearAgeCheckPin() {
+    ageCheckDraft = '';
+    renderAgeCheckPin();
+    playUiSound('remove');
 }
 
 async function confirmAgeCheck(barcode) {
@@ -1170,7 +1242,7 @@ async function confirmAgeCheck(barcode) {
             body: JSON.stringify({ pin: pinInput.value, barcode, posId: POS_ID })
         });
         const result = await response.json();
-        if (!response.ok || !result.success) { errorEl.textContent = result.message || 'Nie udało się potwierdzić wieku.'; pinInput.value = ''; pinInput.focus(); return; }
+        if (!response.ok || !result.success) { errorEl.textContent = result.message || 'Nie udało się potwierdzić wieku.'; clearAgeCheckPin(); return; }
         const item = cart.find(entry => entry.barcode === barcode && entry.minimumAge && !entry.ageApprovalId);
         if (item) item.ageApprovalId = result.approvalId;
         updateDisplay();
