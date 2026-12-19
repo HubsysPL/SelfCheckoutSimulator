@@ -80,7 +80,7 @@
         cancelBtn.className = 'osk-btn oskCancel';
         cancelBtn.type = 'button';
         cancelBtn.textContent = '✕ Anuluj';
-        cancelBtn.onclick = closeKeyboard;
+        cancelBtn.onclick = () => closeKeyboard(true);
 
         container.appendChild(header);
         container.appendChild(input);
@@ -120,13 +120,15 @@
         if (currentConfig.onChange) currentConfig.onChange(currentValue);
     }
 
-    function closeKeyboard() {
+    function closeKeyboard(cancelled = true) {
+        const onCancel = cancelled && currentConfig ? currentConfig.onCancel : null;
         if (keyboardContainer) {
             keyboardContainer.style.display = 'none';
         }
         targetInput = null;
         currentValue = '';
         currentConfig = null;
+        if (typeof onCancel === 'function') onCancel();
     }
 
     function pressKey(key) {
@@ -152,15 +154,16 @@
 
     function submitKeyboard() {
         const value = currentValue;
-        if (currentConfig.onSubmit) currentConfig.onSubmit(value);
-        closeKeyboard();
+        const onSubmit = currentConfig ? currentConfig.onSubmit : null;
+        closeKeyboard(false);
+        if (typeof onSubmit === 'function') onSubmit(value);
     }
 
     window.addEventListener('click', (e) => {
         if (ignoreOutsideClose) return;
         if (keyboardContainer && keyboardContainer.style.display !== 'none' &&
             !keyboardContainer.contains(e.target) && targetInput && !targetInput.contains(e.target)) {
-            closeKeyboard();
+            closeKeyboard(true);
         }
     });
 

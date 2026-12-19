@@ -44,22 +44,43 @@ function grantStaffApproval(employee) {
 
 function releaseStaffApproval() {
     staffApproval = null;
+    if (helpLockActive) {
+        helpLockActive = false;
+        setPosLocked(false);
+    }
     renderStaffMenu();
 }
 
 function renderStaffMenu() {
     const menu = document.getElementById('staffMenu');
     if (!menu) return;
-    if (!staffApproval) { menu.style.display = 'none'; menu.innerHTML = ''; return; }
-    const remaining = Math.max(0, Math.round((staffApproval.expiresAt - Date.now()) / 1000));
+    const visible = Boolean(staffApproval || helpLockActive);
+    document.body.classList.toggle('has-staff-menu', visible);
+    if (!visible) { menu.style.display = 'none'; menu.innerHTML = ''; return; }
+    const title = staffApproval
+        ? `Autoryzacja: ${escapeHtml(staffApproval.name)}`
+        : 'Tryb pomocy — pracownik przy kasie';
+    const remaining = staffApproval ? Math.max(0, Math.round((staffApproval.expiresAt - Date.now()) / 1000)) : 0;
+    const subtitle = staffApproval
+        ? `zatwierdza operacje · ważna jeszcze ${remaining} s`
+        : 'sprzedaż wstrzymana do zakończenia pomocy';
     menu.style.display = 'flex';
     menu.innerHTML = `
         <span class="staff-menu-badge">🛡️</span>
         <div class="staff-menu-text">
-            <strong>Autoryzacja: ${escapeHtml(staffApproval.name)}</strong>
-            <span>zatwierdza operacje · ważna jeszcze ${remaining} s</span>
+            <strong>${title}</strong>
+            <span>${subtitle}</span>
         </div>
-        <button type="button" class="staff-menu-release" onclick="releaseStaffApproval()">Zakończ autoryzację</button>`;
+        ${helpLockActive ? '<button type="button" class="staff-menu-release" onclick="endStaffHelp()">Zakończ pomoc</button>' : ''}
+        ${staffApproval ? '<button type="button" class="staff-menu-release" onclick="releaseStaffApproval()">Zakończ autoryzację</button>' : ''}`;
+}
+
+// Wyjście z trybu pomocy — pracownik kończy interwencję i sprzedaż wraca.
+function endStaffHelp() {
+    helpLockActive = false;
+    setPosLocked(false);
+    releaseStaffApproval();
+    showAlert('Pomoc zakończona. Zapraszamy do zakupów.', 'success');
 }
 
 // Blokada wizualna kasy podczas operacji wymagającej pracownika (HUB-361).
@@ -100,6 +121,7 @@ function requestStaffApproval(action) {
         document.body.appendChild(holder);
         // Kasa jest zablokowana na czas wpisywania PIN-u (HUB-361).
         setPosLocked(true, 'Potwierdzenie PIN-em pracownika', 'Wprowadź PIN, aby zatwierdzić operację.');
+        if (action !== 'help') playVoiceEvent('approval-required');
         window.onScreenKeyboard.open({
             target: holder,
             title: action === 'help' ? 'Pomoc — PIN pracownika' : 'Zmiana koszyka — PIN pracownika',
@@ -115,16 +137,21 @@ function requestStaffApproval(action) {
                     });
                     const result = await res.json();
                     if (!res.ok || !result.success) {
-                        showAlert(result.message || 'Nieprawidłowy PIN pracownika.', 'error');
                         setPosLocked(false);
+                        showAlert(result.message || 'Nieprawidłowy PIN pracownika.', 'error');
                         resolve(false);
                         return;
                     }
                     grantStaffApproval(result.employee);
+                    // Autoryzacja udana — kasa wraca do sprzedaży.
+                    // (W trybie Pomocy blokada zakładana jest ponownie
+                    // w requestHelp, bo sprzedaż jest wstrzymana do
+                    // zakończenia pomocy.)
+                    setPosLocked(false);
                     resolve(true);
                 } catch (error) {
-                    showAlert('Nie udało się zweryfikować PIN-u.', 'error');
                     setPosLocked(false);
+                    showAlert('Nie udało się zweryfikować PIN-u.', 'error');
                     resolve(false);
                 }
             },
@@ -152,13 +179,9 @@ async function requestHelp() {
         return;
     }
     helpLockActive = true;
-    setPosLocked(true, 'Pomoc — pracownik przy kasy', 'Sprzedaż jest wstrzymana do zakończenia pomocy.');
-    try {
-        await pomocPlay();
-    } finally {
-        helpLockActive = false;
-        setPosLocked(false);
-    }
+    renderStaffMenu();
+    setPosLocked(true, 'Pomoc — pracownik przy kasie', 'Sprzedaż jest wstrzymana do zakończenia pomocy.');
+    pomocPlay();
 }
 
 // --- Dźwięki interfejsu (HUB-344) ---
@@ -330,6 +353,12 @@ async function loadEnabledPlugins() {
         window.terminalEmulator.setEnabled(Boolean(terminalPlugin));
         if (terminalPlugin && typeof window.terminalEmulator.setScenario === 'function') {
             window.terminalEmulator.setScenario(terminalPlugin.config?.scenario || 'approve');
+        }
+        if (terminalPlugin && typeof window.terminalEmulator.setMode === 'function') {
+            window.terminalEmulator.setMode(terminalPlugin.config?.mode || 'auto');
+        }
+        if (terminalPlugin && typeof window.terminalEmulator.setRequirePinAbove === 'function') {
+            window.terminalEmulator.setRequirePinAbove(terminalPlugin.config?.requirePinAbove ?? 100);
         }
     }
 }
@@ -768,6 +797,7 @@ function updateDisplay() {
             savingsEl.style.display = 'none';
             savingsEl.textContent = '';
         }
+        syncTerminalCart([], 0, 0);
         return;
     }
 
@@ -821,6 +851,26 @@ function updateDisplay() {
     }
 
     itemsCount.textContent = `${cart.length} ${cart.length === 1 ? 'produkt' : 'produkty'}`;
+    syncTerminalCart(cart.map(item => {
+        const quoteItem = cart.currentQuote?.items?.find(quoted => quoted.barcode === item.barcode);
+        const promoActive = item.promotionPrice && (!item.cardOnly || (item.cardOnly && cart.hasLoyaltyCard));
+        const unitPrice = quoteItem ? quoteItem.unitPrice : (promoActive ? item.promotionPrice : item.price);
+        const lineTotal = quoteItem ? quoteItem.lineTotal : item.quantity * unitPrice;
+        return { name: item.name, quantity: item.quantity, unit: item.unit || 'szt.', unitPrice, lineTotal };
+    }), total, totalSavings);
+}
+
+let terminalCartSyncTimer = null;
+function syncTerminalCart(items, total, savings) {
+    if (!window.terminalEmulator || !window.terminalEmulator.isEnabled()) return;
+    clearTimeout(terminalCartSyncTimer);
+    terminalCartSyncTimer = setTimeout(() => {
+        fetch(`${API_URL}/terminal/cart`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ posId: POS_ID, items, total, savings })
+        }).catch(() => {});
+    }, 120);
 }
 
 // --- Scanning ---
@@ -1147,7 +1197,7 @@ async function showPaymentModal() {
             <h2 style="margin-bottom: 10px;">Wybierz metodę płatności</h2>
             <div class="total-amount" style="margin: 10px 0 30px 0; font-size: 3rem; color: #28a745; font-weight: 800;">${total.toFixed(2)} zł</div>
 
-            ${window.terminalEmulator && window.terminalEmulator.isEnabled() ? '<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #2f7d32;border-radius:8px;background:#f1f8f2;font-size:.85rem;color:#2f7d32"><strong>Terminal płatniczy (symulator)</strong> — aktywny</div>' : ''}
+            ${window.terminalEmulator && window.terminalEmulator.isEnabled() ? `<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #2f7d32;border-radius:8px;background:#f1f8f2;font-size:.85rem;color:#2f7d32;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><strong>Terminal płatniczy (symulator)</strong> — aktywny (Karta + BLIK)</span><a href="/terminal?posId=${encodeURIComponent(POS_ID)}" target="_blank" rel="noopener" style="color:#15803d;font-weight:700;text-decoration:none">Otwórz osobny terminal ↗</a></div>` : ''}
             <label style="display:block;text-align:left;margin:0 0 8px"><input type="checkbox" id="buyerNipEnabled" onchange="toggleBuyerNip()"> Dodaj NIP nabywcy</label>
             <input id="buyerNipInput" type="text" inputmode="numeric" maxlength="10" placeholder="10 cyfr NIP" oninput="buyerNipDraft=this.value" onfocus="openBuyerNipKeyboard()" readonly class="field-plain" style="display:none;width:100%;margin-bottom:16px;letter-spacing:0.12em">
             
@@ -1158,7 +1208,7 @@ async function showPaymentModal() {
                 <button class="payment-btn card" onclick="processPayment('KARTA')">
                     <span>💳</span> Karta
                 </button>
-                <button class="payment-btn blik" onclick="showBlikInput()">
+                <button class="payment-btn blik" onclick="${window.terminalEmulator && window.terminalEmulator.isEnabled() ? "processPayment('BLIK')" : 'showBlikInput()'}">
                     <span>📱</span> BLIK
                 </button>
             </div>
@@ -1180,6 +1230,7 @@ function numpadMarkup(appendFn, options = {}) {
 }
 
 function showAgeVerification(item) {
+    playVoiceEvent('approval-required');
     const modal = document.getElementById('paymentModal');
     modal.innerHTML = `
         <div class="payment-modal-content" style="max-width:560px">
@@ -1269,12 +1320,10 @@ function closePaymentModal() { document.getElementById('paymentModal').classList
 
 async function processPayment(method) {
     if (helpLockActive) { showAlert('Sprzedaż jest wstrzymana do zakończenia pomocy.', 'info'); return; }
-    showLoading('paymentLoading', true);
 
     const nipInput = document.getElementById('buyerNipInput');
     const buyerNip = nipInput ? (document.getElementById('buyerNipEnabled')?.checked ? nipInput.value.trim() : '') : buyerNipDraft.trim();
     if (buyerNip && !isValidPolishNip(buyerNip)) {
-        showLoading('paymentLoading', false);
         showAlert('Sprawdź numer NIP (wymagane 10 cyfr)', 'error');
         return;
     }
@@ -1286,24 +1335,21 @@ async function processPayment(method) {
     });
     let total = cart.currentQuote?.total;
     if (!Number.isFinite(total)) {
-        showLoading('paymentLoading', false);
         showAlert('Odświeżono wycenę. Otwórz ponownie wybór płatności.', 'error');
         return;
     }
 
-    // Emulator terminala (HUB-339): między wyceną a zapisem transakcji.
+    // Emulator terminala (HUB-339 / HUB-374): między wyceną a zapisem transakcji (KARTA i BLIK).
     // Gdy moduł jest wyłączony lub nieobecny, płatność idzie dotychczasową ścieżką.
-    if (window.terminalEmulator && typeof window.terminalEmulator.authorize === 'function' && window.terminalEmulator.isEnabled()) {
+    if (window.terminalEmulator && typeof window.terminalEmulator.authorize === 'function' && window.terminalEmulator.isEnabled() && ['KARTA', 'BLIK'].includes(String(method).toUpperCase())) {
         let terminalResult;
         try {
-            terminalResult = await window.terminalEmulator.authorize({ method, total, items });
+            terminalResult = await window.terminalEmulator.authorize({ method, total, items, posId: POS_ID, saleId: activeSaleId });
         } catch (error) {
-            showLoading('paymentLoading', false);
             showAlert('Emulator terminala zgłosił błąd. Płatność nie została zatwierdzona.', 'error');
             return;
         }
         if (terminalResult.status !== 'APPROVED') {
-            showLoading('paymentLoading', false);
             if (terminalResult.status === 'CANCELLED') {
                 closePaymentModal();
                 showAlert('Płatność anulowana.', 'info');
@@ -1314,6 +1360,7 @@ async function processPayment(method) {
         }
     }
 
+    showLoading('paymentLoading', true);
     try {
         const response = await fetch(`${API_URL}/transaction`, {
             method: 'POST',
@@ -1514,6 +1561,17 @@ function showReceipt(total, method, buyerNip = '', vatSummary = [], loyaltyCardC
     }
 
     document.getElementById('receiptModal').classList.add('show');
+    const saleMsgId = voiceTriggerMap['sale-completed'];
+    const saleAudio = saleMsgId ? document.getElementById(saleMsgId) : null;
+    if (saleAudio) {
+        saleAudio.addEventListener('ended', () => {
+            if (document.getElementById('receiptModal')?.classList.contains('show')) {
+                playVoiceEvent('receipt-gate');
+            }
+        }, { once: true });
+    } else {
+        playVoiceEvent('receipt-gate');
+    }
     playVoiceEvent('sale-completed');
 }
 

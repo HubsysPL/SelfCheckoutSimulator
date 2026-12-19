@@ -22,9 +22,11 @@ const VOICE_DIR = path.join(MEDIA_DIR, 'audio');
 const VOICE_MESSAGES = {
     'dziekuje-zapraszam-ponownie': { label: 'Podziękowanie za zakupy', file: 'dziekuje-zapraszam-ponownie.wav' },
     'karta-zostala-zeskanowana': { label: 'Karta została zeskanowana', file: 'karta-zostala-zeskanowana.mp3' },
+    'konieczne-zatwierdzenie': { label: 'Konieczne zatwierdzenie przez personel', file: 'konieczne-zatwierdzenie.wav' },
     'nalezy-podac-ilosc': { label: 'Podaj ilość produktu', file: 'nalezy-podac-ilosc.mp3' },
     'poczekaj-na-pomoc': { label: 'Oczekiwanie na pomoc', file: 'poczekaj-na-pomoc.wav' },
     'prosze-zeskanowac': { label: 'Prośba o zeskanowanie produktu', file: 'prosze-zeskanowac.mp3' },
+    'wez-paragon-aby-otworzyc-bramke-wyjsciowa': { label: 'Weź paragon, aby otworzyć bramkę wyjściową', file: 'wez-paragon-aby-otworzyc-bramke-wyjsciowa.wav' },
     'wybierz-metode-platnosci': { label: 'Wybór metody płatności', file: 'wybierz-metode-platnosci.mp3' }
 };
 const VOICE_TRIGGERS = {
@@ -32,16 +34,20 @@ const VOICE_TRIGGERS = {
     'loyalty-card-scanned': 'Zeskanowanie karty lojalnościowej',
     'quantity-required': 'Otwarcie wyboru ilości produktu',
     'assistance-requested': 'Wezwanie pomocy',
+    'approval-required': 'Wymagane zatwierdzenie przez personel',
     'payment-selected': 'Przejście do płatności',
-    'sale-completed': 'Zakończenie sprzedaży'
+    'sale-completed': 'Zakończenie sprzedaży',
+    'receipt-gate': 'Wydruk paragonu — otwarcie bramki wyjściowej'
 };
 const DEFAULT_VOICE_TRIGGER_BY_ID = {
     'prosze-zeskanowac': 'start-screen',
     'karta-zostala-zeskanowana': 'loyalty-card-scanned',
     'nalezy-podac-ilosc': 'quantity-required',
     'poczekaj-na-pomoc': 'assistance-requested',
+    'konieczne-zatwierdzenie': 'approval-required',
     'wybierz-metode-platnosci': 'payment-selected',
-    'dziekuje-zapraszam-ponownie': 'sale-completed'
+    'dziekuje-zapraszam-ponownie': 'sale-completed',
+    'wez-paragon-aby-otworzyc-bramke-wyjsciowa': 'receipt-gate'
 };
 function isNewerVersion(candidate, current) {
     const parse = value => String(value).split('.').slice(0, 3).map(part => Number(part.split('-')[0]));
@@ -221,6 +227,7 @@ async function serveFile(res, filePath, contentType) {
 app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin', 'index.html')));
 app.get('/pos', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/terminal', (req, res) => serveFile(res, path.join(__dirname, 'public', 'terminal', 'index.html'), 'text/html'));
 app.get('/scripts-js.js', (req, res) => serveFile(res, path.join(__dirname, 'scripts-js.js'), 'text/javascript'));
 app.get('/payment-terminal.js', (req, res) => serveFile(res, path.join(__dirname, 'plugins', 'payment-terminal-simulator', 'payment-terminal.js'), 'text/javascript'));
 app.get('/on-screen-keyboard.js', (req, res) => serveFile(res, path.join(__dirname, 'src', 'js', 'on-screen-keyboard.js'), 'text/javascript'));
@@ -727,17 +734,11 @@ const voiceFilePath = async (id) => {
     const name = custom[id];
     return name && path.basename(name) === name ? path.join(VOICE_DIR, name) : null;
 };
-// --- NAGŁOŚNIENIE (HUB-346) ---
-// Muzyka jest generowana proceduralnie w POS; komunikaty to nagrania wgrywane przez admina.
-const ANNOUNCEMENT_VARIANTS = ['auto', 'morning', 'daytime', 'evening', 'holiday', 'festive'];
+// --- NAGŁOŚNIENIE (HUB-346 / HUB-372) ---
+// Cykliczne odtwarzanie komunikatów głosowych wgrywanych przez admina.
 const ANNOUNCEMENTS_DIR = path.join(MEDIA_DIR, 'announcements');
 const DEFAULT_ANNOUNCEMENT_CONFIG = {
     enabled: false,
-    music: true,
-    musicMode: 'generated',
-    musicTrackUrl: '',
-    musicVariant: 'auto',
-    musicVolume: 0.5,
     announcementsEnabled: false,
     announcementVolume: 0.9,
     announcementIntervalMinutes: 30,
@@ -746,16 +747,17 @@ const DEFAULT_ANNOUNCEMENT_CONFIG = {
 function normalizeAnnouncementConfig(raw) {
     const config = { ...DEFAULT_ANNOUNCEMENT_CONFIG, ...(raw && typeof raw === 'object' ? raw : {}) };
     config.enabled = config.enabled === true;
-    config.music = config.music !== false;
-    config.musicMode = config.musicMode === 'file' ? 'file' : 'generated';
-    config.musicTrackUrl = typeof config.musicTrackUrl === 'string' && config.musicTrackUrl.startsWith('/') ? config.musicTrackUrl : '';
-    config.musicVariant = ANNOUNCEMENT_VARIANTS.includes(config.musicVariant) ? config.musicVariant : 'auto';
-    config.musicVolume = Math.min(1, Math.max(0, Number(config.musicVolume ?? 0.5)));
     config.announcementVolume = Math.min(1, Math.max(0, Number(config.announcementVolume ?? 0.9)));
     config.announcementsEnabled = config.announcementsEnabled === true;
     config.announcementIntervalMinutes = Math.min(240, Math.max(1, Number(config.announcementIntervalMinutes) || 30));
     config.announcementIds = Array.isArray(config.announcementIds) ? config.announcementIds.map(String) : [];
-    return config;
+    return {
+        enabled: config.enabled,
+        announcementsEnabled: config.announcementsEnabled,
+        announcementVolume: config.announcementVolume,
+        announcementIntervalMinutes: config.announcementIntervalMinutes,
+        announcementIds: config.announcementIds
+    };
 }
 app.get('/api/announcements/config', async (req, res) => {
     const config = normalizeAnnouncementConfig(await readJson('announcements.json'));
@@ -764,30 +766,6 @@ app.get('/api/announcements/config', async (req, res) => {
 app.post('/api/announcements/config', requireAdmin, async (req, res) => {
     const config = normalizeAnnouncementConfig(req.body || {});
     if (!await writeJson('announcements.json', config)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać konfiguracji.' });
-    res.json({ success: true, data: config });
-});
-// Muzyka tła wgrana przez administratora (HUB-358) — plik MP3/WAV/OGG/M4A
-// odtwarzany w pętli przez POS. Bez wgranego pliku działa muzyka generowana.
-app.post('/api/announcements/music', requireAdmin, announcementUpload.single('audio'), async (req, res) => {
-    if (!req.file) return res.status(400).json({ success: false, message: 'Wybierz plik muzyki (MP3, WAV, OGG lub M4A).' });
-    await fs.mkdir(ANNOUNCEMENTS_DIR, { recursive: true });
-    const extension = path.extname(req.file.originalname).toLowerCase() || '.mp3';
-    const fileName = `muzyka-tla-${Date.now()}${extension}`;
-    await fs.writeFile(path.join(ANNOUNCEMENTS_DIR, fileName), req.file.buffer);
-    const config = normalizeAnnouncementConfig(await readJson('announcements.json'));
-    config.musicMode = 'file';
-    config.musicTrackUrl = `/media/announcements/${fileName}`;
-    await writeJson('announcements.json', config);
-    res.json({ success: true, data: config });
-});
-app.delete('/api/announcements/music', requireAdmin, async (req, res) => {
-    const config = normalizeAnnouncementConfig(await readJson('announcements.json'));
-    if (config.musicTrackUrl && config.musicTrackUrl.startsWith('/media/announcements/')) {
-        await fs.rm(path.join(MEDIA_DIR, 'announcements', path.basename(config.musicTrackUrl)), { force: true });
-    }
-    config.musicMode = 'generated';
-    config.musicTrackUrl = '';
-    await writeJson('announcements.json', config);
     res.json({ success: true, data: config });
 });
 app.get('/api/announcements', async (req, res) => {
@@ -832,6 +810,20 @@ app.get('/api/announcements/:id/download', async (req, res) => {
     const file = files.find(name => name.startsWith(`${id}.`));
     if (!file) return res.sendStatus(404);
     res.sendFile(path.join(ANNOUNCEMENTS_DIR, file));
+});
+let liveAnnouncementBroadcast = null;
+app.post('/api/announcements/:id/broadcast', requireAdmin, async (req, res) => {
+    const id = String(req.params.id || '');
+    const list = await readJson('announcementList.json');
+    const items = Array.isArray(list) ? list : [];
+    const item = items.find(entry => String(entry.id) === id);
+    if (!item) return res.status(404).json({ success: false, message: 'Nie znaleziono komunikatu.' });
+    if (!item.audioUrl) return res.status(400).json({ success: false, message: 'Ten komunikat nie ma wgranego nagrania audio.' });
+    liveAnnouncementBroadcast = { seq: Date.now(), id, label: item.label, audioUrl: item.audioUrl, at: new Date().toISOString() };
+    res.json({ success: true, data: liveAnnouncementBroadcast });
+});
+app.get('/api/announcements/live', (req, res) => {
+    res.json({ data: liveAnnouncementBroadcast });
 });
 app.delete('/api/announcements/:id', requireAdmin, async (req, res) => {
     const id = String(req.params.id || '');
@@ -1007,6 +999,50 @@ app.post('/api/products', requireAdmin, async (req, res) => {
     await recordAudit('product_saved', req, { barcode: product.barcode });
     res.json({ success: true });
 });
+app.post('/api/products/import', requireAdmin, async (req, res) => {
+    const incoming = Array.isArray(req.body?.products) ? req.body.products : [];
+    if (!incoming.length) return res.status(400).json({ success: false, message: 'Brak produktów do zaimportowania.' });
+    if (incoming.length > 1000) return res.status(400).json({ success: false, message: 'Maksymalnie 1000 produktów w jednym imporcie.' });
+    let products = await readJson('products.json');
+    if (!Array.isArray(products)) products = [];
+    const settings = await readJson('settings.json');
+    const defaultVat = configuredDefaultVat(settings);
+    let imported = 0;
+    let skipped = 0;
+    for (const raw of incoming) {
+        const barcode = String(raw?.barcode || '').trim();
+        const name = String(raw?.name || '').trim();
+        const price = Number(raw?.price);
+        const category = String(raw?.category || 'Inne').trim().slice(0, 60) || 'Inne';
+        const vatRate = Number(raw?.vatRate ?? defaultVat);
+        const unit = String(raw?.unit || 'szt.').trim().slice(0, 16) || 'szt.';
+        const weight = Boolean(raw?.weight);
+        const minimumAge = raw?.minimumAge ? Number(raw.minimumAge) : null;
+        if (!/^[A-Za-z0-9._-]{1,32}$/.test(barcode) || !name || name.length > 120 || !Number.isFinite(price) || price < 0 || ![0, 5, 8, 23].includes(vatRate)) {
+            skipped += 1;
+            continue;
+        }
+        const entry = {
+            barcode,
+            name,
+            price: Math.round(price * 100) / 100,
+            vatRate,
+            category,
+            unit,
+            weight,
+            minimumAge: minimumAge && Number.isInteger(minimumAge) && minimumAge >= 18 && minimumAge <= 99 ? minimumAge : null,
+            image: typeof raw?.image === 'string' ? raw.image : ''
+        };
+        const idx = products.findIndex(p => p.barcode === barcode);
+        if (idx > -1) products[idx] = { ...products[idx], ...entry };
+        else products.push(entry);
+        imported += 1;
+    }
+    if (!imported) return res.status(400).json({ success: false, message: 'Żaden wiersz nie przeszedł walidacji.' });
+    await writeJson('products.json', products);
+    await recordAudit('products_imported', req, { imported, skipped });
+    res.json({ success: true, imported, skipped });
+});
 app.put('/api/products/:barcode', requireAdmin, async (req, res) => {
     const products = await readJson('products.json');
     const index = products.findIndex(product => product.barcode === req.params.barcode);
@@ -1053,7 +1089,7 @@ app.delete('/api/products/:barcode', requireAdmin, async (req, res) => {
 // Jednostka reklamowa (HUB-348): grafika z własną konfiguracją — miejsce
 // wyświetlania (ekran powitalny / pasek POS / dół paragonu), nazwa, link
 // oraz skala dopasowana do dostępnej przestrzeni.
-const BANNER_PLACEMENTS = ['top', 'start', 'receipt'];
+const BANNER_PLACEMENTS = ['top', 'start', 'receipt', 'terminal'];
 function normalizeBanner(raw) {
     const banner = raw && typeof raw === 'object' ? raw : {};
     return {
@@ -1222,6 +1258,7 @@ async function listPluginCatalog() {
             author: manifest.author || '',
             license: manifest.license || '',
             entry: manifest.entry || '',
+            launchUrl: typeof manifest.launchUrl === 'string' && manifest.launchUrl.startsWith('/') ? manifest.launchUrl : '',
             minAppVersion: manifest.minAppVersion || '0.0.0',
             permissions: Array.isArray(manifest.permissions) ? manifest.permissions : [],
             configSchema: manifest.config && typeof manifest.config === 'object' ? manifest.config : {},
@@ -1231,7 +1268,11 @@ async function listPluginCatalog() {
             compatible: compareVersions(VERSION, manifest.minAppVersion || '0.0.0') >= 0,
             installed,
             enabled: pluginState.enabled === true,
-            config: pluginState.config && typeof pluginState.config === 'object' ? pluginState.config : {},
+            config: Object.fromEntries(
+                Object.entries(manifest.config && typeof manifest.config === 'object' ? manifest.config : {})
+                    .map(([key, def]) => [key, pluginState.config?.[key] !== undefined ? pluginState.config[key] : def?.default])
+                    .concat(Object.entries(pluginState.config && typeof pluginState.config === 'object' ? pluginState.config : {}))
+            ),
             installedAt: pluginState.installedAt || null
         });
     }
@@ -1293,6 +1334,7 @@ app.get('/api/plugins/enabled', async (req, res) => {
                 name: plugin.name,
                 version: plugin.version,
                 entry: plugin.entry,
+                launchUrl: plugin.launchUrl,
                 bundled: plugin.bundled,
                 config: plugin.config
             }))
@@ -1336,7 +1378,17 @@ app.patch('/api/plugins/:id/config', requireAdmin, async (req, res) => {
         if (definition.type === 'enum' && !definition.options.includes(value)) {
             return res.status(400).json({ success: false, message: `Nieprawidłowa wartość ${key}.` });
         }
-        config[key] = value;
+        if (definition.type === 'boolean') {
+            config[key] = value === true || value === 'true';
+            continue;
+        }
+        if (definition.type === 'number') {
+            const num = Number(value);
+            if (!Number.isFinite(num)) return res.status(400).json({ success: false, message: `Nieprawidłowa liczba dla ${key}.` });
+            config[key] = num;
+            continue;
+        }
+        config[key] = typeof value === 'string' ? value.trim() : value;
     }
     state[req.params.id] = { ...state[req.params.id], config };
     if (!await writeJson(PLUGIN_STATE_FILE, state)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać konfiguracji wtyczki.' });
@@ -1366,6 +1418,196 @@ app.get('/api/plugins/:id/download', async (req, res) => {
     } catch (error) {
         return res.status(404).sendStatus(404);
     }
+});
+
+// --- TERMINAL PŁATNICZY (HUB-374) — komunikacja kasy POS z osobnym ekranem terminala ---
+const terminalDevices = new Map();
+const terminalRequests = new Map();
+const terminalCarts = new Map();
+const TERMINAL_ONLINE_TTL_MS = 6000;
+
+function normalizePosId(value) {
+    const clean = String(value || 'POS-01').trim().slice(0, 32);
+    return /^[A-Za-z0-9._-]+$/.test(clean) ? clean : 'POS-01';
+}
+
+function isTerminalConnected(posId) {
+    const entry = terminalDevices.get(normalizePosId(posId));
+    return Boolean(entry && (Date.now() - entry.lastSeen) <= TERMINAL_ONLINE_TTL_MS);
+}
+
+function findPendingTerminalRequest(posId) {
+    const target = normalizePosId(posId);
+    let latest = null;
+    for (const reqItem of terminalRequests.values()) {
+        if (reqItem.posId === target && reqItem.status === 'PENDING') {
+            if (!latest || reqItem.createdAt > latest.createdAt) latest = reqItem;
+        }
+    }
+    return latest;
+}
+
+app.post('/api/terminal/heartbeat', async (req, res) => {
+    const posId = normalizePosId(req.body?.posId);
+    const previous = terminalDevices.get(posId) || {};
+    const updateStatus = ['idle', 'downloading', 'installing', 'restarting', 'completed'].includes(req.body?.updateStatus)
+        ? req.body.updateStatus
+        : (previous.updateStatus || 'idle');
+    const updateProgress = Number.isFinite(Number(req.body?.updateProgress))
+        ? Math.max(0, Math.min(100, Number(req.body.updateProgress)))
+        : (previous.updateProgress || 0);
+    const updateRequested = ['downloading', 'installing', 'restarting', 'completed'].includes(updateStatus)
+        ? false
+        : Boolean(previous.updateRequested);
+
+    terminalDevices.set(posId, {
+        posId,
+        lastSeen: Date.now(),
+        deviceName: String(req.body?.deviceName || 'Terminal POS').slice(0, 60),
+        version: String(req.body?.version || VERSION).slice(0, 40),
+        updateStatus,
+        updateProgress,
+        updateRequested
+    });
+    const state = await readPluginState();
+    const pluginConfig = state['payment-terminal-simulator']?.config || {};
+    const activeRequest = findPendingTerminalRequest(posId);
+    const liveCart = terminalCarts.get(posId) || null;
+    res.json({
+        success: true,
+        posId,
+        activeRequest,
+        liveCart,
+        config: pluginConfig,
+        updateCommand: updateRequested ? { targetVersion: VERSION } : null
+    });
+});
+
+app.post('/api/terminal/cart', (req, res) => {
+    const posId = normalizePosId(req.body?.posId);
+    const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 50).map(item => ({
+        name: String(item?.name || '').slice(0, 80),
+        quantity: Number(item?.quantity || 0),
+        unit: String(item?.unit || 'szt.').slice(0, 12),
+        unitPrice: Number(item?.unitPrice || 0),
+        lineTotal: Number(item?.lineTotal || 0)
+    })) : [];
+    const total = Number(req.body?.total || 0);
+    const savings = Number(req.body?.savings || 0);
+    terminalCarts.set(posId, {
+        items,
+        total: Number.isFinite(total) ? Math.round(total * 100) / 100 : 0,
+        savings: Number.isFinite(savings) ? Math.round(savings * 100) / 100 : 0,
+        updatedAt: Date.now()
+    });
+    res.json({ success: true });
+});
+
+app.get('/api/terminal/status', (req, res) => {
+    const posId = normalizePosId(req.query.posId);
+    const activeRequest = findPendingTerminalRequest(posId);
+    res.json({
+        success: true,
+        posId,
+        connected: isTerminalConnected(posId),
+        activeRequestId: activeRequest ? activeRequest.id : null
+    });
+});
+
+app.get('/api/terminal/devices', (req, res) => {
+    const devices = [...terminalDevices.values()].map(d => ({
+        posId: d.posId,
+        deviceName: d.deviceName,
+        version: d.version || VERSION,
+        updateStatus: d.updateStatus || 'idle',
+        updateProgress: d.updateProgress || 0,
+        connected: isTerminalConnected(d.posId),
+        lastSeen: new Date(d.lastSeen).toISOString(),
+        activeRequestId: findPendingTerminalRequest(d.posId)?.id || null
+    }));
+    res.json({ success: true, data: devices });
+});
+
+app.post('/api/terminal/update', requireAdmin, (req, res) => {
+    const requestedPosId = req.body?.posId ? normalizePosId(req.body.posId) : null;
+    let targeted = 0;
+    for (const device of terminalDevices.values()) {
+        if (requestedPosId && device.posId !== requestedPosId) continue;
+        if (!isTerminalConnected(device.posId)) continue;
+        device.updateRequested = true;
+        device.updateStatus = 'idle';
+        device.updateProgress = 0;
+        targeted += 1;
+    }
+    if (!targeted) {
+        return res.status(409).json({ success: false, message: 'Brak podłączonych terminali online do aktualizacji.' });
+    }
+    res.json({ success: true, targeted });
+});
+
+app.post('/api/terminal/request', (req, res) => {
+    const posId = normalizePosId(req.body?.posId);
+    const method = String(req.body?.method || 'KARTA').toUpperCase();
+    const total = Number(req.body?.total || 0);
+    if (!['KARTA', 'BLIK'].includes(method) || !Number.isFinite(total) || total <= 0) {
+        return res.status(400).json({ success: false, message: 'Nieprawidłowa metoda lub kwota płatności.' });
+    }
+    for (const existing of terminalRequests.values()) {
+        if (existing.posId === posId && existing.status === 'PENDING') {
+            existing.status = 'CANCELLED';
+            existing.message = 'Zastąpiono nowym żądaniem płatności.';
+            existing.updatedAt = Date.now();
+        }
+    }
+    const id = `TERM-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const requestItem = {
+        id,
+        posId,
+        method,
+        total: Math.round(total * 100) / 100,
+        saleId: String(req.body?.saleId || ''),
+        scenario: String(req.body?.scenario || 'approve'),
+        requirePinAbove: Number.isFinite(Number(req.body?.requirePinAbove)) ? Number(req.body.requirePinAbove) : 100,
+        status: 'PENDING',
+        message: '',
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+    };
+    terminalRequests.set(id, requestItem);
+    if (terminalRequests.size > 100) {
+        const oldestKey = terminalRequests.keys().next().value;
+        if (oldestKey) terminalRequests.delete(oldestKey);
+    }
+    res.json({ success: true, requestId: id, request: requestItem });
+});
+
+app.get('/api/terminal/request/:id', (req, res) => {
+    const item = terminalRequests.get(String(req.params.id || ''));
+    if (!item) return res.status(404).json({ success: false, message: 'Nie znaleziono żądania terminala.' });
+    res.json({ success: true, request: item });
+});
+
+app.post('/api/terminal/request/:id/complete', (req, res) => {
+    const item = terminalRequests.get(String(req.params.id || ''));
+    if (!item) return res.status(404).json({ success: false, message: 'Nie znaleziono żądania terminala.' });
+    const allowed = ['APPROVED', 'DECLINED', 'CANCELLED', 'ERROR'];
+    const status = String(req.body?.status || '').toUpperCase();
+    if (!allowed.includes(status)) return res.status(400).json({ success: false, message: 'Nieprawidłowy status terminala.' });
+    item.status = status;
+    item.message = String(req.body?.message || '');
+    item.updatedAt = Date.now();
+    res.json({ success: true, request: item });
+});
+
+app.post('/api/terminal/request/:id/cancel', (req, res) => {
+    const item = terminalRequests.get(String(req.params.id || ''));
+    if (!item) return res.status(404).json({ success: false, message: 'Nie znaleziono żądania terminala.' });
+    if (item.status === 'PENDING') {
+        item.status = 'CANCELLED';
+        item.message = String(req.body?.message || 'Anulowano na kasie POS.');
+        item.updatedAt = Date.now();
+    }
+    res.json({ success: true, request: item });
 });
 
 // --- SETTINGS & EMPLOYEES ---

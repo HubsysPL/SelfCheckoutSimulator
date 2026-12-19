@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terminal płatniczy POS</title>
+    <style>
+        :root {
+            --chassis: #1b2027;
+            --chassis-edge: #2c333d;
+            --bezel: #0d1015;
+            --screen-bg: #f8fafc;
+            --ink: #0f172a;
+            --muted: #64748b;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: radial-gradient(circle at top, #1e293b 0%, #090e1a 78%);
+            color: #e2e8f0;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            user-select: none;
+        }
+        .terminal-assembly {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 540px;
+        }
+        /* Szeroka głowica terminala z wyraźnymi ściętymi krawędziami */
+        .terminal-head {
+            width: 100%;
+            background: linear-gradient(168deg, var(--chassis-edge) 0%, var(--chassis) 22%, #12161c 100%);
+            border-radius: 26px 26px 34px 34px;
+            padding: 16px 20px 18px;
+            box-shadow:
+                0 28px 60px rgba(0, 0, 0, 0.7),
+                inset 0 2px 3px rgba(255, 255, 255, 0.14),
+                inset 0 -5px 12px rgba(0, 0, 0, 0.7);
+            border: 1px solid #334155;
+            position: relative;
+            z-index: 2;
+        }
+        /* Szeroki ekran dotykowy 16:9 */
+        .screen-bezel {
+            background: var(--bezel);
+            border-radius: 14px;
+            padding: 10px 12px 12px;
+            box-shadow: inset 0 4px 12px rgba(0,0,0,0.9);
+            border: 1px solid #262e3a;
+        }
+        .screen {
+            background: var(--screen-bg);
+            color: var(--ink);
+            border-radius: 8px;
+            aspect-ratio: 16 / 9;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+        .screen-top {
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 5px 10px;
+            font-size: 0.72rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            z-index: 2;
+        }
+        .status-left { display: flex; align-items: center; gap: 8px; }
+        .status-right { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+        .status-icon { opacity: 0.9; font-size: 0.74rem; line-height: 1; }
+        .status-icon.offline { opacity: 0.35; }
+        .wifi-bars {
+            display: inline-flex;
+            align-items: flex-end;
+            gap: 1.5px;
+            height: 10px;
+        }
+        .wifi-bars span {
+            width: 2.5px;
+            background: #22c55e;
+            border-radius: 1px;
+        }
+        .wifi-bars.offline span { background: #64748b; }
+        .wifi-bars span:nth-child(1) { height: 3px; }
+        .wifi-bars span:nth-child(2) { height: 5px; }
+        .wifi-bars span:nth-child(3) { height: 8px; }
+        .wifi-bars span:nth-child(4) { height: 10px; }
+        .boot-screen {
+            width: 100%;
+            height: 100%;
+            background: #090d16;
+            color: #4ade80;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.74rem;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: flex-start;
+            text-align: left;
+            gap: 4px;
+        }
+        .boot-screen .boot-dim { color: #94a3b8; }
+        .boot-screen .boot-egg { color: #fbbf24; margin-top: 4px; }
+        .update-progress-track {
+            width: 82%;
+            height: 10px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .update-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #0284c7, #22c55e);
+            transition: width 0.25s ease;
+        }
+        .conn-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #64748b;
+            margin-right: 5px;
+        }
+        .conn-dot.online { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+        .screen-body {
+            flex: 1;
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 8px;
+            position: relative;
+            overflow: hidden;
+        }
+        .screen-body.idle-ad {
+            padding: 0;
+            background: #ffffff;
+        }
+        .idle-ad-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        .idle-ad-caption {
+            position: absolute;
+            bottom: 8px;
+            right: 10px;
+            background: rgba(15, 23, 42, 0.72);
+            color: #fff;
+            font-size: 0.7rem;
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+        /* Podgląd koszyka na żywo (jak w sklepach samoobsługowych) */
+        .screen-body.cart-split {
+            padding: 0;
+            flex-direction: row;
+            align-items: stretch;
+            text-align: left;
+            gap: 0;
+            background: #e2e8f0;
+        }
+        .cart-split-ad {
+            width: 34%;
+            background: #fff;
+            border-right: 1px solid #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px;
+            overflow: hidden;
+        }
+        .cart-split-ad img { width: 100%; height: 100%; object-fit: contain; }
+        .cart-split-list {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #f8fafc;
+            min-width: 0;
+        }
+        .cart-split-items {
+            flex: 1;
+            overflow-y: auto;
+            padding: 6px 10px;
+            font-size: 0.73rem;
+        }
+        .cart-split-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 3px 0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .cart-split-name { font-weight: 600; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cart-split-sub { font-size: 0.65rem; color: #64748b; }
+        .cart-split-price { font-weight: 700; white-space: nowrap; color: #0f172a; }
+        .cart-split-total {
+            background: #1e293b;
+            color: #fff;
+            padding: 6px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            font-weight: 800;
+        }
+        /* Ekran płatności zbliżeniowej (układ z pomarańczowym kółkiem + przyciskiem BLIK) */
+        .pay-card-layout {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 8px;
+        }
+        .pay-card-top {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-top: 4px;
+        }
+        .pay-nfc-circle {
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #fb923c, #ea580c);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            cursor: pointer;
+            box-shadow: 0 6px 16px rgba(234, 88, 12, 0.35);
+        }
+        .pay-card-meta { text-align: left; }
+        .pay-card-meta .lbl { font-size: 0.82rem; color: #475569; font-weight: 600; }
+        .pay-card-meta .amt { font-size: 1.85rem; font-weight: 800; color: #0f172a; line-height: 1.1; }
+        .pay-card-actions {
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .pay-btn-alt {
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: none;
+            font-weight: 700;
+            font-size: 0.84rem;
+            cursor: pointer;
+        }
+        .pay-btn-card { background: #ea580c; color: #fff; }
+        .pay-btn-blik { background: #18181b; color: #fff; letter-spacing: 0.04em; }
+        .screen-amount {
+            font-size: 2.2rem;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.02em;
+            line-height: 1.05;
+        }
+        .screen-method-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .pill-card { background: #dbeafe; color: #1e40af; }
+        .pill-blik { background: #18181b; color: #fff; }
+        .screen-title { font-size: 1.05rem; font-weight: 700; color: #0f172a; }
+        .screen-sub { font-size: 0.82rem; color: var(--muted); max-width: 360px; }
+
+        .pin-dots {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin: 2px 0;
+        }
+        .pin-dot {
+            width: 36px;
+            height: 42px;
+            border-radius: 8px;
+            border: 2px solid #cbd5e1;
+            background: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .pin-dot.filled { border-color: #0284c7; background: #f0f9ff; }
+        .pin-dot.pin-mask {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid #94a3b8;
+            background: transparent;
+        }
+        .pin-dot.pin-mask.filled { background: #0f172a; border-color: #0f172a; }
+
+        .touch-cta {
+            margin-top: 2px;
+            padding: 9px 18px;
+            border: none;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #0284c7, #0369a1);
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.88rem;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+        }
+        .touch-cta:active { transform: scale(0.97); }
+
+        .result-badge {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: #fff;
+        }
+        .result-badge.ok { background: #16a34a; }
+        .result-badge.fail { background: #dc2626; }
+        .result-badge.cancel { background: #64748b; }
+
+        .spinner {
+            width: 34px;
+            height: 34px;
+            border: 4px solid #cbd5e1;
+            border-top-color: #0284c7;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Pasek NFC pomiędzy ekranem a klawiaturą */
+        .nfc-strip {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 6px 6px;
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+        .nfc-leds { display: flex; gap: 7px; align-items: center; }
+        .led {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: #334155; transition: all 0.2s;
+        }
+        .led.on-green { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+        .led.on-amber { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+        .led.on-red { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+        .nfc-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.1);
+            cursor: default;
+        }
+        .nfc-badge.active {
+            background: rgba(34, 197, 94, 0.18);
+            border-color: #22c55e;
+            color: #bbf7d0;
+            cursor: pointer;
+            animation: nfcPulse 1.4s infinite;
+        }
+        @keyframes nfcPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45); }
+            50% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+        }
+
+        /* Dolna sekcja z osłoną prywatności i klawiaturą 4x4 */
+        .keypad-bay {
+            margin: 4px auto 0;
+            max-width: 390px;
+            background: linear-gradient(180deg, #10141a 0%, #161b22 100%);
+            border-radius: 14px;
+            padding: 12px 14px;
+            border: 1px solid #2b3340;
+            box-shadow:
+                inset 0 4px 10px rgba(0,0,0,0.85),
+                0 1px 0 rgba(255,255,255,0.06);
+        }
+        .keypad-4x4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 7px;
+        }
+        .hw-key {
+            height: 44px;
+            border-radius: 7px;
+            border: 1px solid #353e4b;
+            background: linear-gradient(180deg, #2b323d 0%, #1c2129 100%);
+            color: #f8fafc;
+            font-size: 1.08rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 2px 0 #090b0f, inset 0 1px 0 rgba(255,255,255,0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.06s;
+        }
+        .hw-key:active { transform: translateY(2px); }
+        .hw-key sub {
+            font-size: 0.54rem;
+            color: #94a3b8;
+            margin-left: 4px;
+            font-weight: 600;
+        }
+        .hw-key.fn-key { font-size: 0.92rem; color: #cbd5e1; }
+        .hw-action {
+            border-radius: 7px;
+            border: 1px solid rgba(255,255,255,0.15);
+            font-size: 1.15rem;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 2px 0 #090b0f, inset 0 1px 0 rgba(255,255,255,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.06s;
+        }
+        .hw-action:active { transform: translateY(2px); }
+        .hw-red { background: linear-gradient(180deg, #dc2626, #991b1b); color: #fff; }
+        .hw-yellow { background: linear-gradient(180deg, #eab308, #a16207); color: #111827; }
+        .hw-green {
+            grid-column: 4;
+            grid-row: 3 / span 2;
+            background: linear-gradient(180deg, #16a34a, #15803d);
+            color: #fff;
+            font-size: 1.3rem;
+        }
+
+        /* Czytnik chipowy pod klawiaturą */
+        .chip-slot {
+            margin: 12px auto 0;
+            max-width: 390px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .chip-slit {
+            flex: 1;
+            height: 8px;
+            background: #06080b;
+            border-radius: 999px;
+            border-bottom: 1px solid #334155;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.95);
+        }
+        .chip-btn {
+            background: #252d39;
+            color: #cbd5e1;
+            border: 1px solid #475569;
+            border-radius: 8px;
+            padding: 4px 10px;
+            font-size: 0.74rem;
+            cursor: pointer;
+        }
+        .chip-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        /* Podstawka nablatowa */
+        .terminal-stand-neck {
+            width: 84px;
+            height: 46px;
+            background: linear-gradient(90deg, #0f1318 0%, #262d37 45%, #0d1015 100%);
+            box-shadow: inset 0 6px 12px rgba(0,0,0,0.7);
+            z-index: 1;
+        }
+        .terminal-stand-base {
+            width: 170px;
+            height: 18px;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #272f3a 0%, #0f1318 100%);
+            box-shadow: 0 12px 28px rgba(0,0,0,0.7);
+            border: 1px solid #334155;
+        }
+
+        .toolbar {
+            margin-top: 16px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.78rem;
+            color: #94a3b8;
+        }
+        .toolbar input, .toolbar button {
+            background: #1e293b;
+            color: #e2e8f0;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 0.78rem;
+        }
+        .toolbar button { cursor: pointer; }
+        .toolbar button:hover { background: #334155; }
+    </style>
+</head>
+<body>
+    <div class="terminal-assembly" role="application" aria-label="Symulator terminala płatniczego">
+        <div class="terminal-head">
+            <div class="screen-bezel">
+                <div class="screen">
+                    <div class="screen-top">
+                        <span class="status-left">
+                            <span><span class="conn-dot" id="connDot"></span><span id="connLabel">Łączenie...</span></span>
+                            <span id="posBadge" style="opacity:0.75">POS-01</span>
+                        </span>
+                        <span class="status-right">
+                            <span class="wifi-bars" id="wifiIcon" title="Połączenie sieciowe"><span></span><span></span><span></span><span></span></span>
+                            <span class="status-icon" title="Szyfrowanie TLS">🔒</span>
+                            <span class="status-icon" title="Czytnik zbliżeniowy NFC">📶</span>
+                            <span class="status-icon" title="Zasilanie sieciowe">🔌</span>
+                            <span id="clockLabel">--:--</span>
+                        </span>
+                    </div>
+                    <div class="screen-body" id="screenBody">
+                        <div class="screen-title">Terminal gotowy</div>
+                        <div class="screen-sub">Oczekiwanie na płatność z kasy samoobsługowej.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="nfc-strip">
+                <div class="nfc-leds">
+                    <span class="led on-green" id="led1"></span>
+                    <span class="led" id="led2"></span>
+                    <span class="led" id="led3"></span>
+                    <span class="led" id="led4"></span>
+                </div>
+                <div class="nfc-badge" id="nfcPad" onclick="tapContactless()">
+                    <span>📶</span>
+                    <span>Zbliż kartę / telefon</span>
+                </div>
+            </div>
+
+            <div class="keypad-bay">
+                <div class="keypad-4x4">
+                    <button class="hw-key" data-key="1">1<sub>QZ</sub></button>
+                    <button class="hw-key" data-key="2">2<sub>ABC</sub></button>
+                    <button class="hw-key" data-key="3">3<sub>DEF</sub></button>
+                    <button class="hw-action hw-red" id="btnCancel" title="Anuluj">✕</button>
+
+                    <button class="hw-key" data-key="4">4<sub>GHI</sub></button>
+                    <button class="hw-key" data-key="5">5<sub>JKL</sub></button>
+                    <button class="hw-key" data-key="6">6<sub>MNO</sub></button>
+                    <button class="hw-action hw-yellow" id="btnClear" title="Popraw">&lt;</button>
+
+                    <button class="hw-key" data-key="7">7<sub>PRS</sub></button>
+                    <button class="hw-key" data-key="8">8<sub>TUV</sub></button>
+                    <button class="hw-key" data-key="9">9<sub>WXY</sub></button>
+                    <button class="hw-action hw-green" id="btnConfirm" title="Zatwierdź">○</button>
+
+                    <button class="hw-key fn-key" data-key="F">F</button>
+                    <button class="hw-key" data-key="0">0</button>
+                    <button class="hw-key fn-key" data-key="#">.,#*</button>
+                </div>
+            </div>
+
+            <div class="chip-slot">
+                <div class="chip-slit"></div>
+                <button class="chip-btn" id="chipBtn" onclick="insertChipCard()" disabled>💳 Włóż kartę (chip)</button>
+            </div>
+        </div>
+        <div class="terminal-stand-neck"></div>
+        <div class="terminal-stand-base"></div>
+    </div>
+
+    <div class="toolbar">
+        <label>Kasa: <input type="text" id="posIdInput" value="POS-01" style="width:82px"></label>
+        <button onclick="applyPosId()">Połącz</button>
+        <button onclick="startTerminalUpdate()">🔄 Aktualizuj</button>
+        <button onclick="simulateErrorClick()">⚠ Symuluj błąd</button>
+        <button onclick="toggleSound()" id="soundBtn">🔊 Dźwięk: WŁ</button>
+    </div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        let posId = (params.get('posId') || 'POS-01').trim() || 'POS-01';
+        document.getElementById('posIdInput').value = posId;
+        document.getElementById('posBadge').textContent = posId;
+
+        let soundEnabled = true;
+        let audioCtx = null;
+        let activeRequest = null;
+        let terminalConfig = { scenario: 'approve', requirePinAbove: 100, idleAdsEnabled: true, idleAdIntervalSec: 6 };
+        let phase = 'BOOT'; // BOOT | IDLE | WAIT_CARD | PIN | BLIK_CODE | PROCESSING | RESULT | UPDATING | DIAG
+        let pinBuffer = '';
+        let blikBuffer = '';
+        let resultResetTimer = null;
+        let idleBanners = [];
+        let idleAdIndex = 0;
+        let liveCart = null;
+        let terminalVersion = '1.1.0';
+        let updateStatus = 'idle';
+        let updateProgress = 0;
+        let lastAdRotationAt = Date.now();
+        const BOOT_EGGS = [
+            'CZUJNIK KAWY KASJERA: PEŁNY ☕',
+            'TEST MIKROFALÓWKI: BRAK SPRZĘTU 🌭',
+            'POZIOM DOBREGO HUMORU: 100% 🚀',
+            'TRYB BEZPIECZNEGO PARAGONU: AKTYWNY 🧾'
+        ];
+        const bootEggLine = BOOT_EGGS[Math.floor(Math.random() * BOOT_EGGS.length)];
+
+        function beep(freq = 1400, duration = 0.05) {
+            if (!soundEnabled) return;
+            try {
+                const Ctor = window.AudioContext || window.webkitAudioContext;
+                if (!Ctor) return;
+                if (!audioCtx) audioCtx = new Ctor();
+                if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = freq;
+                gain.gain.value = 0.07;
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('soundBtn').textContent = soundEnabled ? '🔊 Dźwięk: WŁ' : '🔇 Dźwięk: WYŁ';
+        }
+
+        function applyPosId() {
+            const val = document.getElementById('posIdInput').value.trim();
+            if (!val) return;
+            posId = val;
+            document.getElementById('posBadge').textContent = posId;
+            activeRequest = null;
+            phase = 'IDLE';
+            renderScreen();
+            heartbeat();
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clockLabel').textContent = now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        function formatAmount(value) {
+            return `${Number(value || 0).toFixed(2).replace('.', ',')} zł`;
+        }
+
+        function setLeds(mode) {
+            const leds = [1, 2, 3, 4].map(n => document.getElementById(`led${n}`));
+            leds.forEach(l => l.className = 'led');
+            if (mode === 'idle') leds[0].classList.add('on-green');
+            else if (mode === 'wait') { leds[0].classList.add('on-green'); leds[1].classList.add('on-amber'); }
+            else if (mode === 'ok') leds.forEach(l => l.classList.add('on-green'));
+            else if (mode === 'fail') leds.forEach(l => l.classList.add('on-red'));
+        }
+
+        async function loadIdleBanners() {
+            try {
+                const res = await fetch('/api/banners');
+                if (!res.ok) return;
+                const all = await res.json();
+                const list = Array.isArray(all) ? all : [];
+                const terminalAds = list.filter(b => b.placement === 'terminal');
+                idleBanners = terminalAds.length ? terminalAds : list.filter(b => b.placement === 'start');
+                if (phase === 'IDLE') renderScreen();
+            } catch (e) {}
+        }
+        loadIdleBanners();
+        setInterval(loadIdleBanners, 15000);
+        setInterval(() => {
+            const intervalMs = Math.max(2, Number(terminalConfig.idleAdIntervalSec) || 6) * 1000;
+            if (phase === 'IDLE' && idleBanners.length > 1 && (Date.now() - lastAdRotationAt) >= intervalMs) {
+                lastAdRotationAt = Date.now();
+                idleAdIndex = (idleAdIndex + 1) % idleBanners.length;
+                renderScreen();
+            }
+        }, 1000);
+
+        function runBootSequence() {
+            phase = 'BOOT';
+            renderScreen();
+            setTimeout(() => {
+                if (phase === 'BOOT') {
+                    phase = activeRequest ? (activeRequest.method === 'BLIK' ? 'BLIK_CODE' : 'WAIT_CARD') : 'IDLE';
+                    renderScreen();
+                }
+            }, 1900);
+        }
+
+        function startTerminalUpdate(targetVersion) {
+            if (phase === 'UPDATING') return;
+            if (targetVersion) terminalVersion = targetVersion;
+            phase = 'UPDATING';
+            updateStatus = 'downloading';
+            updateProgress = 12;
+            renderScreen();
+            heartbeat();
+
+            const steps = [
+                { delay: 450, status: 'downloading', progress: 45 },
+                { delay: 900, status: 'downloading', progress: 85 },
+                { delay: 1350, status: 'installing', progress: 92 },
+                { delay: 1950, status: 'restarting', progress: 100 },
+                { delay: 2600, status: 'completed', progress: 100 }
+            ];
+            steps.forEach(step => {
+                setTimeout(() => {
+                    updateStatus = step.status;
+                    updateProgress = step.progress;
+                    if (step.status === 'completed') {
+                        beep(1750, 0.12);
+                        heartbeat();
+                        runBootSequence();
+                        setTimeout(() => { updateStatus = 'idle'; updateProgress = 0; }, 1200);
+                    } else {
+                        renderScreen();
+                        heartbeat();
+                    }
+                }, step.delay);
+            });
+        }
+
+        function renderScreen() {
+            const body = document.getElementById('screenBody');
+            const nfcPad = document.getElementById('nfcPad');
+            const chipBtn = document.getElementById('chipBtn');
+            nfcPad.classList.toggle('active', phase === 'WAIT_CARD');
+            chipBtn.disabled = phase !== 'WAIT_CARD';
+            body.classList.remove('idle-ad', 'cart-split');
+
+            if (phase === 'BOOT') {
+                setLeds('wait');
+                body.innerHTML = `
+                    <div class="boot-screen">
+                        <div><strong>TERMINAL OS v${escapeHtml(terminalVersion)}</strong> · ${escapeHtml(posId)}</div>
+                        <div class="boot-dim">INIT CRYPTO... OK | NFC... READY | BLIK... READY</div>
+                        <div class="boot-dim">ŁĄCZENIE Z SERWEREM SKLEPU... OK</div>
+                        <div class="boot-egg">${escapeHtml(bootEggLine)}</div>
+                    </div>`;
+                return;
+            }
+
+            if (phase === 'UPDATING') {
+                setLeds('wait');
+                const stageText = updateStatus === 'installing'
+                    ? 'Instalowanie aktualizacji...'
+                    : (updateStatus === 'restarting' ? 'Ponowne uruchamianie...' : 'Pobieranie oprogramowania...');
+                body.innerHTML = `
+                    <div class="screen-title">Aktualizacja terminala</div>
+                    <div class="screen-sub">${stageText} (${updateProgress}%)</div>
+                    <div class="update-progress-track"><div class="update-progress-fill" style="width:${updateProgress}%"></div></div>
+                    <div class="screen-sub" style="font-size:0.72rem">Nie odłączaj zasilania</div>`;
+                return;
+            }
+
+            if (phase === 'DIAG') {
+                setLeds('idle');
+                body.innerHTML = `
+                    <div class="boot-screen">
+                        <div><strong>MENU SERWISOWE TERMINALA</strong></div>
+                        <div class="boot-dim">Stanowisko: ${escapeHtml(posId)} | Wersja: v${escapeHtml(terminalVersion)}</div>
+                        <div class="boot-dim">Reklamy idle: ${terminalConfig.idleAdsEnabled !== false ? 'WŁ' : 'WYŁ'} (${idleBanners.length} szt.)</div>
+                        <div class="boot-egg">${escapeHtml(bootEggLine)}</div>
+                        <div style="margin-top:6px;color:#e2e8f0">[○] Sprawdź aktualizację · [✕] Powrót</div>
+                    </div>`;
+                return;
+            }
+
+            if (phase === 'IDLE' || !activeRequest) {
+                setLeds('idle');
+                if (liveCart && Array.isArray(liveCart.items) && liveCart.items.length > 0) {
+                    body.classList.add('cart-split');
+                    const ad = (terminalConfig.idleAdsEnabled !== false && idleBanners.length)
+                        ? idleBanners[idleAdIndex % idleBanners.length]
+                        : null;
+                    const adHtml = ad
+                        ? `<img src="${escapeHtml(ad.path)}" alt="${escapeHtml(ad.label || 'Promocja')}">`
+                        : `<div style="text-align:center;color:#475569;font-size:0.75rem;padding:8px"><strong>Promocje</strong><br>Zeskanuj kartę stałego klienta</div>`;
+                    const itemsHtml = liveCart.items.slice(-6).map(item => `
+                        <div class="cart-split-row">
+                            <div style="min-width:0">
+                                <div class="cart-split-name">${escapeHtml(item.name)}</div>
+                                <div class="cart-split-sub">${item.quantity} ${escapeHtml(item.unit || 'szt.')} × ${Number(item.unitPrice || 0).toFixed(2)} zł</div>
+                            </div>
+                            <div class="cart-split-price">${Number(item.lineTotal || 0).toFixed(2)} zł</div>
+                        </div>`).join('');
+                    const savingsHtml = liveCart.savings > 0
+                        ? `<div style="padding:2px 10px;font-size:0.68rem;color:#15803d;font-weight:700;background:#f0fdf4">Rabat: -${Number(liveCart.savings).toFixed(2)} zł</div>`
+                        : '';
+                    body.innerHTML = `
+                        <div class="cart-split-ad">${adHtml}</div>
+                        <div class="cart-split-list">
+                            <div class="cart-split-items">${itemsHtml}</div>
+                            ${savingsHtml}
+                            <div class="cart-split-total"><span>DO ZAPŁATY:</span><span>${formatAmount(liveCart.total)}</span></div>
+                        </div>`;
+                    return;
+                }
+                if (terminalConfig.idleAdsEnabled !== false && idleBanners.length) {
+                    const ad = idleBanners[idleAdIndex % idleBanners.length];
+                    body.classList.add('idle-ad');
+                    body.innerHTML = `
+                        <img src="${escapeHtml(ad.path)}" alt="${escapeHtml(ad.label || 'Reklama')}" class="idle-ad-img">
+                        <span class="idle-ad-caption">${escapeHtml(posId)} · gotowy</span>`;
+                    return;
+                }
+                body.innerHTML = `
+                    <div class="screen-title">Terminal gotowy</div>
+                    <div class="screen-sub">Oczekiwanie na płatność z kasy <strong>${escapeHtml(posId)}</strong>.</div>
+                    <div class="screen-sub" style="font-size:0.74rem">Obsługuje płatności zbliżeniowe, chip oraz BLIK.</div>`;
+                return;
+            }
+
+            const amountHtml = `<div class="screen-amount">${formatAmount(activeRequest.total)}</div>`;
+            const methodPill = activeRequest.method === 'BLIK'
+                ? '<span class="screen-method-pill pill-blik">📱 BLIK</span>'
+                : '<span class="screen-method-pill pill-card">💳 KARTA PŁATNICZA</span>';
+
+            if (phase === 'WAIT_CARD') {
+                setLeds('wait');
+                body.innerHTML = `
+                    <div class="pay-card-layout">
+                        <div class="pay-card-top">
+                            <div class="pay-nfc-circle" onclick="tapContactless()" title="Zbliż kartę">💳</div>
+                            <div class="pay-card-meta">
+                                <div class="lbl">Sprzedaż</div>
+                                <div class="amt">${Number(activeRequest.total || 0).toFixed(2).replace('.', ',')} PLN</div>
+                            </div>
+                        </div>
+                        <div class="screen-sub" style="font-weight:600;color:#1e293b">Użyj karty (zbliż lub włóż chip)</div>
+                        <div class="pay-card-actions">
+                            <button class="pay-btn-alt pay-btn-card" onclick="tapContactless()">📶 Zbliż kartę</button>
+                            <button class="pay-btn-alt pay-btn-blik" onclick="switchToBlikOnTerminal()">blik</button>
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            if (phase === 'PIN') {
+                setLeds('wait');
+                const dots = [0, 1, 2, 3].map(i => `<span class="pin-dot pin-mask ${i < pinBuffer.length ? 'filled' : ''}"></span>`).join('');
+                body.innerHTML = `
+                    ${methodPill}
+                    ${amountHtml}
+                    <div class="screen-title">Podaj kod PIN</div>
+                    <div class="pin-dots">${dots}</div>
+                    <div class="screen-sub">Wpisz 4 cyfry na klawiaturze i naciśnij zielony przycisk</div>`;
+                return;
+            }
+
+            if (phase === 'BLIK_CODE') {
+                setLeds('wait');
+                const cells = [0, 1, 2, 3, 4, 5].map(i => `<div class="pin-dot ${i < blikBuffer.length ? 'filled' : ''}">${blikBuffer[i] || ''}</div>`).join('');
+                body.innerHTML = `
+                    ${methodPill}
+                    ${amountHtml}
+                    <div class="screen-title">Wpisz 6-cyfrowy kod BLIK</div>
+                    <div class="pin-dots">${cells}</div>
+                    <div class="screen-sub">Wprowadź kod na klawiaturze i zatwierdź zielonym przyciskiem</div>`;
+                return;
+            }
+
+            if (phase === 'PROCESSING') {
+                setLeds('wait');
+                body.innerHTML = `
+                    ${methodPill}
+                    ${amountHtml}
+                    <div class="spinner"></div>
+                    <div class="screen-title">${activeRequest.method === 'BLIK' ? 'Potwierdź w aplikacji banku...' : 'Autoryzacja transakcji...'}</div>
+                    <div class="screen-sub">Proszę nie przerywać połączenia</div>`;
+                return;
+            }
+        }
+
+        function showResultScreen(status, title, subtitle) {
+            phase = 'RESULT';
+            const body = document.getElementById('screenBody');
+            body.classList.remove('idle-ad');
+            const badgeClass = status === 'APPROVED' ? 'ok' : (status === 'CANCELLED' ? 'cancel' : 'fail');
+            const icon = status === 'APPROVED' ? '✓' : (status === 'CANCELLED' ? '—' : '✗');
+            setLeds(status === 'APPROVED' ? 'ok' : 'fail');
+            beep(status === 'APPROVED' ? 1850 : 420, status === 'APPROVED' ? 0.14 : 0.25);
+            body.innerHTML = `
+                <div class="result-badge ${badgeClass}">${icon}</div>
+                <div class="screen-title">${escapeHtml(title)}</div>
+                <div class="screen-sub">${escapeHtml(subtitle)}</div>`;
+            clearTimeout(resultResetTimer);
+            resultResetTimer = setTimeout(() => {
+                activeRequest = null;
+                phase = 'IDLE';
+                renderScreen();
+            }, 2400);
+        }
+
+        async function completeRequest(status, message) {
+            if (!activeRequest) return;
+            const reqId = activeRequest.id;
+            try {
+                await fetch(`/api/terminal/request/${encodeURIComponent(reqId)}/complete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status, message })
+                });
+            } catch (e) {}
+            const titleMap = {
+                APPROVED: 'Płatność zatwierdzona',
+                DECLINED: 'Transakcja odrzucona',
+                CANCELLED: 'Płatność anulowana',
+                ERROR: 'Błąd terminala'
+            };
+            showResultScreen(status, titleMap[status] || status, message || '');
+        }
+
+        function tapContactless() {
+            if (phase !== 'WAIT_CARD' || !activeRequest) return;
+            beep(1600, 0.08);
+            const limit = Number(activeRequest.requirePinAbove ?? terminalConfig.requirePinAbove ?? 100);
+            if (activeRequest.total >= limit) {
+                pinBuffer = '';
+                phase = 'PIN';
+                renderScreen();
+            } else {
+                processAuthorization();
+            }
+        }
+
+        function insertChipCard() {
+            if (phase !== 'WAIT_CARD' || !activeRequest) return;
+            beep(1200, 0.08);
+            pinBuffer = '';
+            phase = 'PIN';
+            renderScreen();
+        }
+
+        function switchToBlikOnTerminal() {
+            if (phase !== 'WAIT_CARD' || !activeRequest) return;
+            beep(1400, 0.06);
+            activeRequest.method = 'BLIK';
+            blikBuffer = '';
+            phase = 'BLIK_CODE';
+            renderScreen();
+        }
+
+        function processAuthorization() {
+            if (!activeRequest) return;
+            phase = 'PROCESSING';
+            renderScreen();
+            const scenario = activeRequest.scenario || terminalConfig.scenario || 'approve';
+            setTimeout(() => {
+                if (!activeRequest || phase !== 'PROCESSING') return;
+                if (scenario === 'approve') completeRequest('APPROVED', 'Dziękujemy.');
+                else if (scenario === 'decline') completeRequest('DECLINED', 'Odmowa autoryzacji (brak środków lub limit).');
+                else if (scenario === 'error') completeRequest('ERROR', 'Błąd komunikacji z centrum rozliczeniowym.');
+                else if (scenario === 'cancel') completeRequest('CANCELLED', 'Transakcja anulowana.');
+                else if (scenario === 'timeout') completeRequest('ERROR', 'Przekroczono czas odpowiedzi.');
+            }, activeRequest.method === 'BLIK' ? 1300 : 850);
+        }
+
+        function handleDigit(digit) {
+            beep(1450, 0.04);
+            if (digit === 'F' && phase === 'IDLE') {
+                phase = 'DIAG';
+                renderScreen();
+                return;
+            }
+            if (phase === 'PIN') {
+                if (!/^\d$/.test(digit) || pinBuffer.length >= 4) return;
+                pinBuffer += digit;
+                renderScreen();
+            } else if (phase === 'BLIK_CODE') {
+                if (!/^\d$/.test(digit) || blikBuffer.length >= 6) return;
+                blikBuffer += digit;
+                renderScreen();
+            }
+        }
+
+        function handleClear() {
+            beep(950, 0.05);
+            if (phase === 'PIN') {
+                pinBuffer = pinBuffer.slice(0, -1);
+                renderScreen();
+            } else if (phase === 'BLIK_CODE') {
+                blikBuffer = blikBuffer.slice(0, -1);
+                renderScreen();
+            }
+        }
+
+        function handleConfirm() {
+            beep(1650, 0.06);
+            if (phase === 'DIAG') {
+                startTerminalUpdate();
+                return;
+            }
+            if (phase === 'WAIT_CARD') {
+                tapContactless();
+            } else if (phase === 'PIN') {
+                if (pinBuffer.length < 4) return;
+                processAuthorization();
+            } else if (phase === 'BLIK_CODE') {
+                if (blikBuffer.length !== 6) return;
+                processAuthorization();
+            }
+        }
+
+        function handleCancel() {
+            beep(480, 0.14);
+            if (phase === 'DIAG') {
+                phase = 'IDLE';
+                renderScreen();
+                return;
+            }
+            if (!activeRequest || phase === 'IDLE' || phase === 'RESULT') return;
+            completeRequest('CANCELLED', 'Anulowano na terminalu.');
+        }
+
+        function simulateErrorClick() {
+            if (!activeRequest || phase === 'IDLE' || phase === 'RESULT') return;
+            completeRequest('ERROR', 'Symulowany błąd techniczny terminala.');
+        }
+
+        document.querySelectorAll('.hw-key').forEach(btn => {
+            btn.addEventListener('click', () => handleDigit(btn.dataset.key));
+        });
+        document.getElementById('btnClear').addEventListener('click', handleClear);
+        document.getElementById('btnConfirm').addEventListener('click', handleConfirm);
+        document.getElementById('btnCancel').addEventListener('click', handleCancel);
+
+        document.addEventListener('keydown', event => {
+            if (document.activeElement?.id === 'posIdInput') return;
+            if (/^\d$/.test(event.key)) handleDigit(event.key);
+            else if (event.key === 'Backspace') handleClear();
+            else if (event.key === 'Enter') handleConfirm();
+            else if (event.key === 'Escape') handleCancel();
+        });
+
+        async function heartbeat() {
+            try {
+                const res = await fetch('/api/terminal/heartbeat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        posId,
+                        deviceName: 'Terminal POS',
+                        version: terminalVersion,
+                        updateStatus,
+                        updateProgress
+                    })
+                });
+                const dot = document.getElementById('connDot');
+                const label = document.getElementById('connLabel');
+                const wifi = document.getElementById('wifiIcon');
+                if (!res.ok) {
+                    dot.classList.remove('online');
+                    wifi?.classList.add('offline');
+                    label.textContent = 'Brak połączenia';
+                    return;
+                }
+                const data = await res.json();
+                dot.classList.add('online');
+                wifi?.classList.remove('offline');
+                label.textContent = 'Online';
+                if (data.config) terminalConfig = { ...terminalConfig, ...data.config };
+                if (data.updateCommand && phase !== 'UPDATING') {
+                    startTerminalUpdate(data.updateCommand.targetVersion);
+                }
+                const prevCount = liveCart?.items?.length || 0;
+                const nextCart = data.liveCart || null;
+                const nextCount = nextCart?.items?.length || 0;
+                const changed = prevCount !== nextCount || (liveCart?.total !== nextCart?.total);
+                liveCart = nextCart;
+                if (changed && phase === 'IDLE') renderScreen();
+
+                const incoming = data.activeRequest;
+                if (incoming && (!activeRequest || activeRequest.id !== incoming.id)) {
+                    clearTimeout(resultResetTimer);
+                    activeRequest = incoming;
+                    pinBuffer = '';
+                    blikBuffer = '';
+                    if (phase !== 'BOOT' && phase !== 'UPDATING') {
+                        phase = incoming.method === 'BLIK' ? 'BLIK_CODE' : 'WAIT_CARD';
+                        beep(1750, 0.09);
+                        renderScreen();
+                    }
+                } else if (!incoming && activeRequest && phase !== 'RESULT' && phase !== 'IDLE') {
+                    activeRequest = null;
+                    phase = 'IDLE';
+                    renderScreen();
+                }
+            } catch (e) {
+                document.getElementById('connDot').classList.remove('online');
+                document.getElementById('wifiIcon')?.classList.add('offline');
+                document.getElementById('connLabel').textContent = 'Offline';
+            }
+        }
+
+        function escapeHtml(text) {
+            return String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+
+        runBootSequence();
+        heartbeat();
+        setInterval(heartbeat, 750);
+    </script>
+</body>
+</html>

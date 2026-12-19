@@ -184,14 +184,16 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(posScript.includes('terminalPlugin.config?.scenario'), 'POS takes the terminal scenario from the plugin configuration');
     assert.ok(posScript.includes('Terminal płatniczy (symulator)'), 'POS shows the simulator hint in the payment modal');
 
-    // HUB-346: muzyka startuje po geście użytkownika, komunikaty mają własną głośność.
+    // HUB-346 / HUB-372: komunikaty głosowe bez muzyki tła.
     const announcementsJs = await (await request('/announcements.js')).text();
-    for (const feature of ['bindFirstGesture', 'announcementVolume', 'musicVolume', 'playNextAnnouncement']) {
+    for (const feature of ['bindFirstGesture', 'announcementVolume', 'playNextAnnouncement']) {
         assert.ok(announcementsJs.includes(feature), `announcements module includes ${feature}`);
     }
+    assert.ok(!announcementsJs.includes('MUSIC_VARIANTS'), 'background music generator was removed');
     const announcementConfig = await json('/api/announcements/config', { cookie: admin.cookie });
     assert.equal(announcementConfig.response.status, 200, 'announcement config can be read');
-    assert.ok('announcementVolume' in announcementConfig.data.data, 'announcement config has a separate volume for messages');
+    assert.ok('announcementVolume' in announcementConfig.data.data, 'announcement config has a volume for messages');
+    assert.ok(!('music' in announcementConfig.data.data), 'announcement config has no music toggle');
     assert.ok(adminMarkupNetwork.includes('announcementMessageVolume'), 'admin panel exposes the message volume');
     assert.ok(adminMarkupNetwork.includes('data-pick-audio'), 'admin panel can upload announcement recordings');
 
@@ -204,6 +206,29 @@ test('release smoke: core server features and authorization', async () => {
     }
     assert.ok(!/ingenico|verifone|paypass|amex|visa|mastercard/i.test(terminalModule), 'terminal emulator stays neutral — no operator brands');
     assert.ok(posScript.includes('terminalEmulator.authorize'), 'POS asks the terminal emulator before committing the transaction');
+
+    // HUB-374: osobno uruchamialny terminal płatniczy (/terminal) z obsługą karty i BLIK.
+    const terminalPageRes = await request('/terminal');
+    assert.equal(terminalPageRes.status, 200, 'standalone terminal page is served');
+    const terminalPage = await terminalPageRes.text();
+    assert.ok(!/ingenico|verifone|paypass|amex|visa|mastercard/i.test(terminalPage), 'standalone terminal stays neutral — no operator brands');
+    for (const feature of ['BLIK', 'Zbliż kartę', '/api/terminal/heartbeat', '/api/terminal/request/']) {
+        assert.ok(terminalPage.includes(feature), `standalone terminal includes ${feature}`);
+    }
+    const hb = await json('/api/terminal/heartbeat', { method: 'POST', body: { posId: 'POS-99' } });
+    assert.equal(hb.response.status, 200, 'terminal heartbeat succeeds');
+    const tStatus = await json('/api/terminal/status?posId=POS-99');
+    assert.equal(tStatus.data.connected, true, 'terminal status reports connected after heartbeat');
+    const blikReq = await json('/api/terminal/request', { method: 'POST', body: { posId: 'POS-99', method: 'BLIK', total: 19.99 } });
+    assert.equal(blikReq.response.status, 200, 'BLIK request can be queued for external terminal');
+    const hbWithReq = await json('/api/terminal/heartbeat', { method: 'POST', body: { posId: 'POS-99' } });
+    assert.equal(hbWithReq.data.activeRequest?.id, blikReq.data.requestId, 'terminal receives pending BLIK request on heartbeat');
+    const blikDone = await json(`/api/terminal/request/${encodeURIComponent(blikReq.data.requestId)}/complete`, {
+        method: 'POST', body: { status: 'APPROVED', message: 'BLIK OK' }
+    });
+    assert.equal(blikDone.response.status, 200, 'external terminal can complete BLIK payment');
+    const blikPoll = await json(`/api/terminal/request/${encodeURIComponent(blikReq.data.requestId)}`);
+    assert.equal(blikPoll.data.request.status, 'APPROVED', 'POS sees completed BLIK status');
 
     // Katalog wtyczek — API dla panelu admina i publiczny widok dla kasy POS.
     const pluginCatalog = await json('/api/plugins', { cookie: admin.cookie });
@@ -249,16 +274,8 @@ test('release smoke: core server features and authorization', async () => {
         assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
     }
 
-    // HUB-358: muzyka — głośność naprawiona i tryb wgranego pliku.
-    assert.ok(announcementsJs.includes('musicMode'), 'announcements module knows the music source mode');
-    assert.ok(announcementsJs.includes('startTrackLoop'), 'announcements module loops an uploaded track');
-    const musicConfig = await json('/api/announcements/config', { cookie: admin.cookie });
-    assert.equal(musicConfig.response.status, 200, 'announcement config can be read');
-    assert.equal(musicConfig.data.data.musicMode, 'generated', 'music defaults to the generated mode');
-    assert.ok(musicConfig.data.data.musicVolume >= 0.5, 'music default volume is audible');
-    for (const feature of ['announcementMusicMode', 'uploadAnnouncementMusic', 'announcementMusicFile']) {
-        assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
-    }
+    // HUB-372: muzyka tła usunięta z modułu nagłośnienia.
+    assert.ok(!adminMarkupNetwork.includes('announcementMusicMode'), 'admin panel no longer shows music source controls');
 
     // HUB-356/359: nowy interfejs i stopka z autorem.
     for (const feature of ['admin-header', 'admin-footer']) {
@@ -270,7 +287,7 @@ test('release smoke: core server features and authorization', async () => {
     for (const feature of ['admin-sidebar', 'admin-nav-link', 'admin-nav-group', 'admin-shell']) {
         assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
     }
-    for (const group of ['Sklep', 'Kasowniki', 'Komunikacja', 'Konfiguracja', 'Administracja']) {
+    for (const group of ['Sklep', 'Sprzedaż i personel', 'Komunikacja', 'Konfiguracja', 'Administracja']) {
         assert.ok(adminMarkupNetwork.includes(group), `admin menu groups ${group}`);
     }
     // Bootstrap 5.3 wymaga kontenera .nav / [role="tablist"] — bez tego Tab._parent
@@ -381,25 +398,24 @@ test('release smoke: core server features and authorization', async () => {
     await json('/api/loyalty-cards/TEST-CARD-CRUD', { method: 'DELETE', cookie: admin.cookie });
     for (const feature of ['editProduct', 'editPromo', 'editLoyaltyCard']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
 
-    // HUB-346: moduł nagłośnień — konfiguracja, warianty muzyki, komunikaty.
+    // HUB-346 / HUB-372: moduł nagłośnień — tylko komunikaty głosowe.
     assert.equal((await request('/announcements.js')).status, 200, 'announcements module is served');
     const announcementsModule = await (await request('/announcements.js')).text();
-    for (const feature of ['announcements', 'MUSIC_VARIANTS', 'resolveVariant', 'playNextAnnouncement']) assert.ok(announcementsModule.includes(feature), `announcements module includes ${feature}`);
-    for (const variant of ['morning', 'daytime', 'evening', 'holiday', 'festive']) assert.ok(announcementsModule.includes(variant), `music variant ${variant} is defined`);
+    for (const feature of ['announcements', 'playNextAnnouncement', 'startAnnouncements']) assert.ok(announcementsModule.includes(feature), `announcements module includes ${feature}`);
     const configRes = await json('/api/announcements/config', { cookie: admin.cookie });
     assert.equal(configRes.response.status, 200, 'announcement config can be read');
     assert.equal(configRes.data.data.enabled, false, 'announcements are disabled by default');
     const savedConfig = await json('/api/announcements/config', {
         method: 'POST', cookie: admin.cookie,
-        body: { enabled: true, music: true, musicVariant: 'holiday', musicVolume: 0.4, announcementsEnabled: true, announcementIntervalMinutes: 15 }
+        body: { enabled: true, announcementsEnabled: true, announcementVolume: 0.75, announcementIntervalMinutes: 15 }
     });
     assert.equal(savedConfig.response.status, 200, 'announcement config can be saved');
-    assert.equal(savedConfig.data.data.musicVariant, 'holiday', 'saved config keeps the music variant');
+    assert.equal(savedConfig.data.data.announcementVolume, 0.75, 'saved config keeps the announcement volume');
     assert.equal(savedConfig.data.data.announcementIntervalMinutes, 15, 'saved config keeps the interval');
     const invalidConfig = await json('/api/announcements/config', {
-        method: 'POST', cookie: admin.cookie, body: { musicVariant: 'nieistniejacy', announcementIntervalMinutes: 9999 }
+        method: 'POST', cookie: admin.cookie, body: { announcementVolume: 5, announcementIntervalMinutes: 9999 }
     });
-    assert.equal(invalidConfig.data.data.musicVariant, 'auto', 'unknown music variant falls back to auto');
+    assert.equal(invalidConfig.data.data.announcementVolume, 1, 'announcement volume is clamped');
     assert.ok(invalidConfig.data.data.announcementIntervalMinutes <= 240, 'interval is clamped');
     const announcementSave = await json('/api/announcements', {
         method: 'POST', cookie: admin.cookie, body: { label: 'Kierownik na linię kas', text: 'Proszę zgłosić się do kierownika' }
@@ -409,7 +425,7 @@ test('release smoke: core server features and authorization', async () => {
     const announcementList = await json('/api/announcements', { cookie: admin.cookie });
     assert.ok(announcementList.data.data.some(item => item.id === announcementId), 'announcement appears in the list');
     await json(`/api/announcements/${encodeURIComponent(announcementId)}`, { method: 'DELETE', cookie: admin.cookie });
-    for (const feature of ['announcementEnabled', 'announcementMusicVariant', 'announcementInterval', 'announcementsList']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
+    for (const feature of ['announcementEnabled', 'announcementMessagesEnabled', 'announcementInterval', 'announcementsList']) assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
 
     // przywrócenie danych testowych, aby nie wpływały na dalszą część testu
     await json(`/api/products/${encodeURIComponent(sampleProduct.barcode)}`, {

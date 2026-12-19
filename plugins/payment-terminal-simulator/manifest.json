@@ -1,11 +1,12 @@
 {
   "id": "payment-terminal-simulator",
   "name": "Emulator terminala płatniczego",
-  "version": "1.0.0",
-  "description": "Symulowany ekran terminala kartowego: akceptacja, odrzucenie, błąd techniczny, brak odpowiedzi i anulowanie płatności. Moduł demonstracyjny — nie komunikuje się z operatorem ani urządzeniem płatniczym.",
+  "version": "1.1.0",
+  "description": "Symulowany terminal płatniczy (karta zbliżeniowa/chip oraz BLIK) z osobnym oknem urządzenia (/terminal) i komunikacją z kasą POS. Moduł demonstracyjny — nie komunikuje się z operatorem płatniczym.",
   "author": "HubsysPL",
   "license": "MIT",
   "entry": "payment-terminal.js",
+  "launchUrl": "/terminal",
   "minAppVersion": "1.0.0",
   "bundled": true,
   "defaultEnabled": true,
@@ -14,6 +15,21 @@
     "transaction:read"
   ],
   "config": {
+    "mode": {
+      "type": "enum",
+      "label": "Tryb pracy terminala",
+      "options": [
+        "auto",
+        "external",
+        "inline"
+      ],
+      "optionLabels": {
+        "auto": "Automatyczny (osobne okno /terminal jeśli otwarte, inaczej na kasie)",
+        "external": "Zawsze osobny terminal (/terminal)",
+        "inline": "Zawsze w oknie kasy POS"
+      },
+      "default": "auto"
+    },
     "scenario": {
       "type": "enum",
       "label": "Scenariusz odpowiedzi terminala",
@@ -32,9 +48,24 @@
         "cancel": "Anulowanie przez klienta"
       },
       "default": "approve"
+    },
+    "requirePinAbove": {
+      "type": "number",
+      "label": "Wymagaj PIN-u karty od kwoty (zł)",
+      "default": 100
+    },
+    "idleAdsEnabled": {
+      "type": "boolean",
+      "label": "Wyświetlaj reklamy w trybie wolnym",
+      "default": true
+    },
+    "idleAdIntervalSec": {
+      "type": "number",
+      "label": "Czas zmiany reklamy na terminalu (sek.)",
+      "default": 6
     }
   },
   "files": {
-    "payment-terminal.js": "sha256:58250dad046c87de7c16f8d1282847c1066eba0852d6b36ffe0f721ef751a689"
+    "payment-terminal.js": "sha256:b19eb06793b4f9fb3fddc2a93bfb87e32c25f33bf6726363b04187cbe80952d3"
   }
 }
