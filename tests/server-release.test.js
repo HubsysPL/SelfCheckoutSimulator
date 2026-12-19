@@ -247,6 +247,54 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(posScript.includes('loadEnabledPlugins'), 'POS loads enabled plugins');
     assert.ok(posScript.includes('/plugins/enabled'), 'POS reads the public enabled plugins endpoint');
 
+    // HUB-388/389/390: instalacja wtyczki z ZIP oraz Panel Klienta (/klient) z e-paragonami.
+    assert.equal((await request('/klient')).status, 404, 'customer portal is disabled before installation');
+    assert.equal((await request('/api/customer/me')).status, 404, 'customer API is disabled when plugin is not active');
+    const cpPlugin = pluginCatalog.data.data.find(item => item.id === 'customer-portal');
+    assert.ok(cpPlugin, 'customer-portal plugin is listed in catalog');
+    assert.equal(cpPlugin.bundled, false, 'customer-portal is optional (not bundled)');
+    assert.equal(cpPlugin.installed, false, 'customer-portal is not installed by default');
+    assert.equal((await json('/api/plugins/customer-portal/install', { method: 'POST', cookie: admin.cookie })).response.status, 200, 'admin can install customer-portal');
+    assert.equal((await json('/api/plugins/customer-portal/enable', { method: 'POST', cookie: admin.cookie })).response.status, 200, 'admin can enable customer-portal');
+    assert.equal((await request('/klient')).status, 200, 'customer portal page is served once enabled');
+
+    await json('/api/loyalty-cards', { method: 'POST', cookie: admin.cookie, body: { barcode: 'CUST-1001', label: 'Testowy klient' } });
+    const regRes = await request('/api/customer/register', {
+        method: 'POST',
+        body: { cardCode: 'CUST-1001', pin: '4321', name: 'Janek' }
+    });
+    assert.equal(regRes.status, 200, 'customer can register with a valid loyalty card');
+    const custCookie = regRes.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(custCookie, 'customer session cookie is issued');
+    const custMe = await json('/api/customer/me', { cookie: custCookie });
+    assert.equal(custMe.data.customer.cardCode, 'CUST-1001', 'customer session belongs to registered card');
+    const custReceipts = await json('/api/customer/receipts', { cookie: custCookie });
+    assert.equal(custReceipts.response.status, 200, 'customer can fetch own e-receipts');
+    assert.ok(Array.isArray(custReceipts.data.data), 'e-receipts endpoint returns a list');
+    await json('/api/plugins/customer-portal', { method: 'DELETE', cookie: admin.cookie });
+    await json('/api/loyalty-cards/CUST-1001', { method: 'DELETE', cookie: admin.cookie });
+    assert.equal((await request('/klient')).status, 404, 'customer portal returns 404 after uninstall');
+
+    // Instalacja wtyczki z paczki ZIP (z odrzuceniem ścieżek Zip Slip).
+    const AdmZip = require('adm-zip');
+    const badZip = new AdmZip();
+    badZip.addFile('manifest.json', Buffer.from(JSON.stringify({ id: 'bad-zip', name: 'Bad', version: '1.0.0', minAppVersion: '1.0.0', permissions: [] })));
+    badZip.addFile('escape.txt', Buffer.from('nope'));
+    badZip.getEntries()[1].entryName = '../escape.txt';
+    const badForm = new FormData();
+    badForm.append('package', new Blob([badZip.toBuffer()], { type: 'application/zip' }), 'bad.zip');
+    const badZipRes = await request('/api/plugins/install-zip', { method: 'POST', headers: { Cookie: admin.cookie }, body: badForm });
+    assert.equal(badZipRes.status, 400, 'Zip Slip path traversal in plugin archive is rejected');
+
+    const goodZip = new AdmZip();
+    goodZip.addFile('manifest.json', Buffer.from(JSON.stringify({ id: 'hello-zip', name: 'Hello ZIP', version: '1.0.0', minAppVersion: '1.0.0', permissions: ['settings:read'] })));
+    goodZip.addFile('index.js', Buffer.from('console.log("hello plugin");'));
+    const goodForm = new FormData();
+    goodForm.append('package', new Blob([goodZip.toBuffer()], { type: 'application/zip' }), 'hello-zip.zip');
+    const goodZipRes = await request('/api/plugins/install-zip', { method: 'POST', headers: { Cookie: admin.cookie }, body: goodForm });
+    assert.equal(goodZipRes.status, 200, 'valid plugin ZIP package installs cleanly');
+    await json('/api/plugins/hello-zip', { method: 'DELETE', cookie: admin.cookie });
+
     // HUB-360: wpisywanie EAN-13 przez modal z numpadem (zamiast bannera skanera).
     for (const feature of ['barcodeModal', 'barcodeDisplay', 'barcodeNumpad', 'appendBarcodeDigit', 'submitBarcodeEntry']) {
         assert.ok(posMarkup.includes(feature), `POS markup includes ${feature}`);
@@ -298,8 +346,8 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((adminMarkupNetwork.match(/class="tab-content"/g) || []).length, 1, 'admin panel has exactly one tab-content container');
     // Panel startowy musi być aktywny, inaczej treść jest niewidoczna.
     assert.ok(/class="tab-pane fade show active"[^>]*id="products"/.test(adminMarkupNetwork), 'products panel starts active');
-    assert.equal((adminMarkupNetwork.match(/role="tabpanel"/g) || []).length, 11, 'every admin panel is a tabpanel');
-    assert.equal((adminMarkupNetwork.match(/role="tab"/g) || []).length, 11, 'every sidebar entry is a tab');
+    assert.equal((adminMarkupNetwork.match(/role="tabpanel"/g) || []).length, 14, 'every admin panel is a tabpanel');
+    assert.equal((adminMarkupNetwork.match(/role="tab"/g) || []).length, 14, 'every sidebar entry is a tab');
     // Klawiatura ekranowa musi być nad modalami, alertami i overlayem aktualizacji.
     const posAppCss = await (await request('/src/app.css')).text();
     const oskBlock = posAppCss.slice(appCss.indexOf('.osk-modal {'), appCss.indexOf('.osk-header'));
@@ -612,6 +660,17 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((await json('/api/system/maintenance', { method: 'POST', cookie: currentAdmin, body: { active: true } })).data.maintenance, true);
     assert.equal((await json('/api/system/status')).data.maintenance, true);
     assert.equal((await json('/api/system/maintenance', { method: 'POST', cookie: currentAdmin, body: { active: false } })).data.maintenance, false);
+
+    // HUB-394: zarządzanie kategoriami produktów (CRUD + zmiana nazwy + przenoszenie produktów).
+    assert.equal((await json('/api/categories', { method: 'POST', cookie: currentAdmin, body: { name: 'Napoje', icon: '🥤', sortOrder: 5 } })).response.status, 200, 'category can be created');
+    assert.equal((await json('/api/products', { method: 'POST', cookie: currentAdmin, body: { barcode: 'CAT-TEST', name: 'Sok', price: 4.5, category: 'Napoje' } })).response.status, 200);
+    assert.equal((await json('/api/categories/Napoje', { method: 'PUT', cookie: currentAdmin, body: { name: 'Napoje zimne', icon: '🧊', sortOrder: 3 } })).response.status, 200, 'category can be renamed');
+    const prodsAfterRename = await (await request('/api/products')).json();
+    assert.equal(prodsAfterRename.find(p => p.barcode === 'CAT-TEST')?.category, 'Napoje zimne', 'renaming category updates matching products');
+    assert.equal((await json('/api/categories/Napoje%20zimne', { method: 'DELETE', cookie: currentAdmin })).response.status, 200, 'category can be deleted');
+    const prodsAfterCatDel = await (await request('/api/products')).json();
+    assert.equal(prodsAfterCatDel.find(p => p.barcode === 'CAT-TEST')?.category, 'Inne', 'deleting category moves products to Inne');
+    assert.equal((await request('/api/products/CAT-TEST', { method: 'DELETE', cookie: currentAdmin })).status, 200);
 
     await request('/api/logout', { method: 'POST', cookie: cashierLogin.cookie });
     assert.equal((await request('/api/auth/me', { cookie: cashierLogin.cookie })).status, 401);

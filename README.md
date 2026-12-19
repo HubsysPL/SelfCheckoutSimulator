@@ -103,11 +103,10 @@ poza aplikacją:
   tworzą** transakcji. Moduł jest w pełni lokalny — nie komunikuje się z żadnym
   operatorem ani urządzeniem i nie używa nazw ani logotypów firm. Plan wdrożenia:
   [docs/PAYMENT_TERMINAL_EMULATOR.md](docs/PAYMENT_TERMINAL_EMULATOR.md).
-- **Nagłośnienia** (`announcements.js`) — muzyka w tle generowana proceduralnie
-  (wariant do pory dnia i okazji: święta, Nowy Rok, Wielkanoc, Halloween,
-  Walentynki, 1 września, Mikołajki) oraz cykliczne komunikaty, np. „kierownik sklepu
-  proszony na linię kas”. Muzyka jest generowana w aplikacji, więc nie wymaga plików
-  ani licencji; własne nagrania (np. CC) administrator wgrywa jako komunikaty.
+- **Nagłośnienia i komunikaty głosowe** (`announcements.js`) — cykliczne komunikaty sklepu
+  (np. „kierownik sklepu proszony na linię kas”) oraz komunikaty zdarzeń kasy (skanowanie,
+  płatność, bramka wyjściowa). Własne nagrania `.wav` / `.mp3` można wgrać w panelu
+  administratora lub wygenerować za pomocą syntezatora mowy, np. [TTSMaker](https://ttsmaker.com/pl).
 - **Klawiatura ekranowa** (`on-screen-keyboard.js`) — wspólny numpad modalny dla pól
   dotykowych: NIP nabywcy, PIN pracownika przy weryfikacji wieku i PIN systemowy.
 - **Centralne repozytorium transakcji** — serwer przechowuje wszystkie paragony ze

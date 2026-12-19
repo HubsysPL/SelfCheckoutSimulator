@@ -1013,13 +1013,21 @@ async function renderCategories() {
     const grid = document.getElementById('categoriesGrid');
     if (!grid) return;
     try {
-        const res = await fetch(`${API_URL}/products`);
-        const products = await res.json();
-        const categories = [...new Set(products.map(product => product.category).filter(Boolean))].sort();
-        const tiles = categories.map(category => `
-            <button class="category-btn" onclick="showCategory('${escapeHtml(category).replace(/'/g, "\'")}')">
-                <span class="category-icon">${categoryIcon(category)}</span>
-                <span>${escapeHtml(category)}</span>
+        const [prodRes, catRes] = await Promise.all([
+            fetch(`${API_URL}/products`),
+            fetch(`${API_URL}/categories`).catch(() => null)
+        ]);
+        const products = await prodRes.json();
+        const catPayload = catRes && catRes.ok ? await catRes.json() : null;
+        const managedCats = Array.isArray(catPayload?.data) ? catPayload.data : [];
+        const productCatNames = new Set(products.map(product => product.category).filter(Boolean));
+        const ordered = managedCats.length
+            ? managedCats.filter(c => productCatNames.has(c.name) || c.productCount > 0)
+            : [...productCatNames].sort().map(name => ({ name, icon: categoryIcon(name) }));
+        const tiles = ordered.map(c => `
+            <button class="category-btn" onclick="showCategory('${escapeHtml(c.name).replace(/'/g, "\\'")}')">
+                <span class="category-icon">${escapeHtml(c.icon || categoryIcon(c.name))}</span>
+                <span>${escapeHtml(c.name)}</span>
             </button>`).join('');
         grid.innerHTML = tiles + `
             <button class="category-btn" onclick="showCategory('__all__')">

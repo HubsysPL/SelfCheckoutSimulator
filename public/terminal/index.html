@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Terminal płatniczy POS</title>
+    <title>hubpay Desk/700 — Terminal płatniczy</title>
     <style>
         :root {
             --chassis: #1b2027;
@@ -52,10 +52,27 @@
         .screen-bezel {
             background: var(--bezel);
             border-radius: 14px;
-            padding: 10px 12px 12px;
+            padding: 10px 12px 8px;
             box-shadow: inset 0 4px 12px rgba(0,0,0,0.9);
             border: 1px solid #262e3a;
         }
+        .bezel-branding {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 7px 4px 0;
+            font-size: 0.72rem;
+            letter-spacing: 0.04em;
+            color: #94a3b8;
+        }
+        .bezel-model { font-weight: 600; color: #cbd5e1; }
+        .bezel-brand {
+            font-weight: 800;
+            font-size: 0.82rem;
+            letter-spacing: 0.02em;
+            color: #e2e8f0;
+        }
+        .bezel-brand span { color: #38bdf8; }
         .screen {
             background: var(--screen-bg);
             color: var(--ink);
@@ -592,6 +609,10 @@
                         <div class="screen-sub">Oczekiwanie na płatność z kasy samoobsługowej.</div>
                     </div>
                 </div>
+                <div class="bezel-branding" aria-hidden="true">
+                    <span class="bezel-model">Desk/700</span>
+                    <span class="bezel-brand">hub<span>pay</span></span>
+                </div>
             </div>
 
             <div class="nfc-strip">
@@ -831,7 +852,7 @@
                     body.innerHTML = `
                         <div class="boot-screen">
                             <div class="boot-header">
-                                <strong>TERMINAL OS v${escapeHtml(terminalVersion)}</strong>
+                                <strong>HUBPAY DESK/700 · OS v${escapeHtml(terminalVersion)}</strong>
                                 <span class="boot-dim" id="bootPct">${pct}%</span>
                             </div>
                             <div class="boot-lines" id="bootLines">

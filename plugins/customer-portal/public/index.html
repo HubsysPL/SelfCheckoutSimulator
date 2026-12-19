@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Klienta — Moje e-Paragony</title>
+    <link href="/assets/vendor/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f1f5f9;
+            color: #0f172a;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .portal-header {
+            background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+            color: #fff;
+            padding: 18px 0;
+            box-shadow: 0 4px 16px rgba(15, 118, 110, 0.22);
+        }
+        .portal-card {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }
+        .loyalty-visual {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #fff;
+            border-radius: 16px;
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+        .barcode-box {
+            background: #fff;
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-top: 12px;
+            text-align: center;
+            color: #0f172a;
+        }
+        .receipt-paper {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.84rem;
+            background: #fffbeb;
+            border: 1px dashed #cbd5e1;
+            border-radius: 10px;
+            padding: 18px;
+        }
+        @media print {
+            body * { visibility: hidden; }
+            #receiptModal, #receiptModal * { visibility: visible; }
+            #receiptModal { position: absolute; left: 0; top: 0; width: 100%; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <header class="portal-header mb-4">
+        <div class="container d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h1 class="h4 mb-0 fw-bold">🧾 Panel Klienta — Moje e-Paragony</h1>
+                <div class="small opacity-75" id="portalStoreSubtitle">Zaloguj się swoją Kartą Klienta</div>
+            </div>
+            <div class="d-flex gap-2 align-items-center">
+                <a href="/pos" class="btn btn-sm btn-outline-light">Powrót do kasy</a>
+                <button class="btn btn-sm btn-light text-dark fw-semibold d-none" id="logoutBtn" onclick="logout()">Wyloguj</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container flex-grow-1 pb-5">
+        <!-- Ekran logowania / rejestracji -->
+        <div id="authSection" class="row justify-content-center">
+            <div class="col-md-5">
+                <div class="portal-card p-4">
+                    <ul class="nav nav-pills nav-fill mb-3" role="tablist">
+                        <li class="nav-item"><button class="nav-link active" id="tabLogin" onclick="switchAuthMode('login')">Logowanie</button></li>
+                        <li class="nav-item"><button class="nav-link" id="tabRegister" onclick="switchAuthMode('register')">Pierwsze logowanie</button></li>
+                    </ul>
+                    <div id="authAlert" class="alert d-none py-2 small" role="alert"></div>
+                    <form id="authForm" onsubmit="submitAuth(event)">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Numer Karty Klienta</label>
+                            <input type="text" class="form-control" id="cardCodeInput" placeholder="np. 1234567890" required autocomplete="username">
+                        </div>
+                        <div class="mb-3 d-none" id="nameFieldGroup">
+                            <label class="form-label fw-semibold">Twoje imię (opcjonalnie)</label>
+                            <input type="text" class="form-control" id="customerNameInput" placeholder="np. Jan">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" id="pinLabel">PIN (4–8 cyfr)</label>
+                            <input type="password" inputmode="numeric" pattern="\d{4,8}" maxlength="8" class="form-control" id="pinInput" placeholder="••••" required autocomplete="current-password">
+                        </div>
+                        <button type="submit" class="btn btn-success w-100 fw-semibold" id="authSubmitBtn">Zaloguj się</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel zalogowanego klienta -->
+        <div id="dashboardSection" class="d-none">
+            <div class="row g-3 mb-4">
+                <div class="col-lg-4">
+                    <div class="loyalty-visual h-100">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="small text-uppercase opacity-75">Moja Karta Klienta</div>
+                                <div class="fs-5 fw-bold" id="dashCustomerName">Klient</div>
+                            </div>
+                            <span class="badge bg-success">Aktywna</span>
+                        </div>
+                        <div class="barcode-box">
+                            <div id="cardBarcodeSvg"></div>
+                            <div class="small fw-bold mt-1" id="dashCardCode">---</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-8">
+                    <div class="row g-3 h-100">
+                        <div class="col-md-4">
+                            <div class="portal-card p-3 h-100 d-flex flex-column justify-content-center">
+                                <div class="small text-muted">Liczba e-paragonów</div>
+                                <div class="fs-2 fw-bold text-primary" id="kpiReceiptsCount">0</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="portal-card p-3 h-100 d-flex flex-column justify-content-center">
+                                <div class="small text-muted">Suma zakupów</div>
+                                <div class="fs-2 fw-bold" id="kpiTotalSpent">0,00 zł</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="portal-card p-3 h-100 d-flex flex-column justify-content-center">
+                                <div class="small text-muted">Zaoszczędzono z kartą</div>
+                                <div class="fs-2 fw-bold text-success" id="kpiTotalSavings">0,00 zł</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="portal-card p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h5 mb-0 fw-bold">Twoje e-Paragony</h2>
+                    <input type="search" class="form-control form-control-sm" id="receiptSearchInput" placeholder="Szukaj po produkcie lub kodzie..." oninput="renderReceipts()" style="width:240px">
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr><th>Data</th><th>Kasa</th><th>Pozycje</th><th>Metoda</th><th>Oszczędność</th><th class="text-end">Suma</th><th></th></tr>
+                        </thead>
+                        <tbody id="receiptsTableBody">
+                            <tr><td colspan="7" class="text-muted">Ładowanie e-paragonów...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal podglądu e-paragonu -->
+    <div class="modal fade" id="receiptModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header no-print">
+                    <h5 class="modal-title">Podgląd e-paragonu</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="receiptModalBody"></div>
+                <div class="modal-footer no-print">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="downloadJsonBtn">📥 Pobierz JSON</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">🖨️ Drukuj / PDF</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Zamknij</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/assets/vendor/bootstrap.bundle.min.js"></script>
+    <script>
+        let authMode = 'login';
+        let receiptsCache = [];
+
+        const CODE39 = {
+            '0':'000110100','1':'100100001','2':'001100001','3':'101100000','4':'000110001','5':'100110000',
+            '6':'001110000','7':'000100101','8':'100100100','9':'001100100','A':'100001001','B':'001001001',
+            'C':'101001000','D':'000011001','E':'100011000','F':'001011000','G':'000001101','H':'100001100',
+            'I':'001001100','J':'000011100','K':'100000011','L':'001000011','M':'101000010','N':'000010011',
+            'O':'100010010','P':'001010010','Q':'000000111','R':'100000110','S':'001000110','T':'000010110',
+            'U':'110000001','V':'011000001','W':'111000000','X':'010010001','Y':'110010000','Z':'011010000',
+            '-':'010000101','.':'110000100',' ':'011000100','*':'010010100'
+        };
+
+        function code39Svg(value) {
+            const text = `*${String(value || '').toUpperCase().replace(/[^0-9A-Z.\- ]/g, '-')}*`;
+            let x = 4;
+            const bars = [];
+            for (const ch of text) {
+                const pattern = CODE39[ch] || CODE39['-'];
+                for (let i = 0; i < pattern.length; i++) {
+                    const width = pattern[i] === '1' ? 3 : 1.2;
+                    if (i % 2 === 0) bars.push(`<rect x="${x}" y="2" width="${width}" height="38" fill="#0f172a"/>`);
+                    x += width + 1;
+                }
+                x += 2;
+            }
+            return `<svg viewBox="0 0 ${Math.ceil(x + 4)} 42" style="max-width:100%;height:42px">${bars.join('')}</svg>`;
+        }
+
+        function escapeHtml(text) {
+            return String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+
+        function switchAuthMode(mode) {
+            authMode = mode;
+            document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+            document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+            document.getElementById('nameFieldGroup').classList.toggle('d-none', mode !== 'register');
+            document.getElementById('pinLabel').textContent = mode === 'register' ? 'Ustaw nowy PIN (4–8 cyfr)' : 'PIN (4–8 cyfr)';
+            document.getElementById('authSubmitBtn').textContent = mode === 'register' ? 'Utwórz dostęp i zaloguj' : 'Zaloguj się';
+            showAuthAlert('');
+        }
+
+        function showAuthAlert(msg, isError = true) {
+            const box = document.getElementById('authAlert');
+            if (!msg) { box.className = 'alert d-none py-2 small'; box.textContent = ''; return; }
+            box.className = `alert ${isError ? 'alert-danger' : 'alert-success'} py-2 small`;
+            box.textContent = msg;
+        }
+
+        async function submitAuth(event) {
+            event.preventDefault();
+            showAuthAlert('');
+            const cardCode = document.getElementById('cardCodeInput').value.trim();
+            const pin = document.getElementById('pinInput').value.trim();
+            const name = document.getElementById('customerNameInput').value.trim();
+            const endpoint = authMode === 'register' ? '/api/customer/register' : '/api/customer/login';
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cardCode, pin, name })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                showAuthAlert(data.message || 'Nie udało się zalogować.');
+                return;
+            }
+            document.getElementById('pinInput').value = '';
+            await loadSession();
+        }
+
+        async function logout() {
+            await fetch('/api/customer/logout', { method: 'POST' });
+            document.getElementById('dashboardSection').classList.add('d-none');
+            document.getElementById('authSection').classList.remove('d-none');
+            document.getElementById('logoutBtn').classList.add('d-none');
+            document.getElementById('portalStoreSubtitle').textContent = 'Zaloguj się swoją Kartą Klienta';
+        }
+
+        async function loadSession() {
+            const res = await fetch('/api/customer/me');
+            if (!res.ok) return;
+            const { customer } = await res.json();
+            document.getElementById('authSection').classList.add('d-none');
+            document.getElementById('dashboardSection').classList.remove('d-none');
+            document.getElementById('logoutBtn').classList.remove('d-none');
+            document.getElementById('portalStoreSubtitle').textContent = `${customer.storeName} · Karta ${customer.cardCode}`;
+            document.getElementById('dashCustomerName').textContent = customer.name || 'Klient';
+            document.getElementById('dashCardCode').textContent = customer.cardCode;
+            document.getElementById('cardBarcodeSvg').innerHTML = code39Svg(customer.cardCode);
+            document.getElementById('kpiReceiptsCount').textContent = String(customer.receiptCount || 0);
+            document.getElementById('kpiTotalSpent').textContent = `${Number(customer.totalSpent || 0).toFixed(2).replace('.', ',')} zł`;
+            document.getElementById('kpiTotalSavings').textContent = `${Number(customer.totalSavings || 0).toFixed(2).replace('.', ',')} zł`;
+            await loadReceipts();
+        }
+
+        async function loadReceipts() {
+            const res = await fetch('/api/customer/receipts');
+            if (!res.ok) return;
+            const payload = await res.json();
+            receiptsCache = Array.isArray(payload.data) ? payload.data : [];
+            renderReceipts();
+        }
+
+        function renderReceipts() {
+            const body = document.getElementById('receiptsTableBody');
+            const query = (document.getElementById('receiptSearchInput').value || '').trim().toLowerCase();
+            const list = receiptsCache.filter(tx => {
+                if (!query) return true;
+                const itemsText = (tx.items || []).map(i => i.name).join(' ');
+                return `${tx.receiptCode || ''} ${tx.posId || ''} ${itemsText}`.toLowerCase().includes(query);
+            });
+            if (!list.length) {
+                body.innerHTML = '<tr><td colspan="7" class="text-muted">Brak e-paragonów powiązanych z tą kartą.</td></tr>';
+                return;
+            }
+            body.innerHTML = list.map(tx => `
+                <tr>
+                    <td>${escapeHtml(new Date(tx.date).toLocaleString('pl-PL'))}</td>
+                    <td>${escapeHtml(tx.posId || 'POS-01')}</td>
+                    <td>${(tx.items || []).length}</td>
+                    <td>${escapeHtml(tx.method || '—')}</td>
+                    <td class="text-success fw-semibold">${Number(tx.savings || 0) > 0 ? `-${Number(tx.savings).toFixed(2)} zł` : '—'}</td>
+                    <td class="text-end fw-bold">${Number(tx.total || 0).toFixed(2)} zł</td>
+                    <td class="text-end"><button class="btn btn-sm btn-outline-primary" onclick="openReceipt('${escapeHtml(tx.id)}')">Zobacz</button></td>
+                </tr>`).join('');
+        }
+
+        function openReceipt(id) {
+            const tx = receiptsCache.find(r => String(r.id) === String(id));
+            if (!tx) return;
+            const itemsHtml = (tx.items || []).map(item => `
+                <div class="d-flex justify-content-between">
+                    <span>${escapeHtml(item.name)} (${item.quantity} × ${Number(item.unitPrice || 0).toFixed(2)})</span>
+                    <strong>${Number(item.lineTotal || 0).toFixed(2)} zł</strong>
+                </div>`).join('');
+            document.getElementById('receiptModalBody').innerHTML = `
+                <div class="receipt-paper">
+                    <div class="text-center fw-bold mb-2">E-PARAGON NIEFISKALNY</div>
+                    <div class="text-center small text-muted mb-3">${escapeHtml(new Date(tx.date).toLocaleString('pl-PL'))} · ${escapeHtml(tx.posId || 'POS-01')}</div>
+                    <hr>
+                    ${itemsHtml}
+                    <hr>
+                    ${Number(tx.savings || 0) > 0 ? `<div class="d-flex justify-content-between text-success"><span>Oszczędność z Kartą:</span><strong>-${Number(tx.savings).toFixed(2)} zł</strong></div>` : ''}
+                    <div class="d-flex justify-content-between fs-6 fw-bold mt-1"><span>SUMA:</span><span>${Number(tx.total || 0).toFixed(2)} zł</span></div>
+                    <div class="small text-muted mt-1">Płatność: ${escapeHtml(tx.method || '—')}</div>
+                    <div class="text-center mt-3">${code39Svg(tx.receiptCode || tx.id)}<div class="small">${escapeHtml(tx.receiptCode || tx.id)}</div></div>
+                </div>`;
+            document.getElementById('downloadJsonBtn').onclick = () => {
+                const blob = new Blob([JSON.stringify(tx, null, 2)], { type: 'application/json' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `e-paragon-${tx.receiptCode || tx.id}.json`;
+                a.click();
+                URL.revokeObjectURL(a.href);
+            };
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('receiptModal')).show();
+        }
+
+        loadSession();
+    </script>
+</body>
+</html>

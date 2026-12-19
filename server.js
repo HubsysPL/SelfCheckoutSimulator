@@ -283,7 +283,7 @@ async function ensureDirs() {
             try { await fs.access(target); }
             catch { await fs.copyFile(path.join(__dirname, 'src', filename), target); }
         }
-        for (const filename of ['transactions.json', 'ageApprovals.json', 'dailyReports.json', 'auditEvents.json']) {
+        for (const filename of ['transactions.json', 'ageApprovals.json', 'dailyReports.json', 'auditEvents.json', 'customerAccounts.json', 'categories.json']) {
             try { await fs.access(path.join(DATA_DIR, filename)); }
             catch { await writeJson(filename, []); }
         }
@@ -999,6 +999,120 @@ app.post('/api/products', requireAdmin, async (req, res) => {
     await recordAudit('product_saved', req, { barcode: product.barcode });
     res.json({ success: true });
 });
+
+// --- CATEGORIES ---
+function defaultCategoryIcon(name) {
+    const key = String(name || '').toLowerCase();
+    if (key.includes('pieczyw')) return '🥖';
+    if (key.includes('owoc')) return '🍎';
+    if (key.includes('warzyw')) return '🥕';
+    if (key.includes('napoj') || key.includes('napój')) return '🥤';
+    if (key.includes('nabiał')) return '🧀';
+    if (key.includes('książ') || key.includes('ksiaz')) return '📚';
+    if (key.includes('mięs') || key.includes('mies')) return '🥩';
+    if (key.includes('słodycz') || key.includes('slodycz')) return '🍫';
+    return '📦';
+}
+
+async function getMergedCategories() {
+    const [rawCats, rawProducts] = await Promise.all([readJson('categories.json'), readJson('products.json')]);
+    const saved = Array.isArray(rawCats) ? rawCats : [];
+    const products = Array.isArray(rawProducts) ? rawProducts : [];
+    const byKey = new Map();
+    for (const c of saved) {
+        const name = String(c?.name || '').trim();
+        if (!name) continue;
+        byKey.set(name.toLowerCase(), {
+            name,
+            icon: String(c?.icon || '').trim() || defaultCategoryIcon(name),
+            sortOrder: Number.isFinite(Number(c?.sortOrder)) ? Number(c.sortOrder) : 100
+        });
+    }
+    for (const p of products) {
+        const name = String(p?.category || '').trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        const existing = byKey.get(key);
+        if (existing) {
+            existing.productCount = (existing.productCount || 0) + 1;
+        } else {
+            byKey.set(key, { name, icon: defaultCategoryIcon(name), sortOrder: 100, productCount: 1 });
+        }
+    }
+    return [...byKey.values()]
+        .map(c => ({ ...c, productCount: c.productCount || 0 }))
+        .sort((a, b) => (a.sortOrder - b.sortOrder) || a.name.localeCompare(b.name, 'pl'));
+}
+
+app.get('/api/categories', async (req, res) => {
+    res.json({ success: true, data: await getMergedCategories() });
+});
+
+app.post('/api/categories', requireAdmin, async (req, res) => {
+    const name = String(req.body?.name || '').trim().slice(0, 60);
+    const icon = String(req.body?.icon || '').trim().slice(0, 12) || defaultCategoryIcon(name);
+    const sortOrder = Number.isFinite(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : 100;
+    if (!name) return res.status(400).json({ success: false, message: 'Podaj nazwę kategorii.' });
+    const rawCats = await readJson('categories.json');
+    const cats = Array.isArray(rawCats) ? rawCats : [];
+    const idx = cats.findIndex(c => String(c?.name || '').toLowerCase() === name.toLowerCase());
+    const entry = { name, icon, sortOrder };
+    if (idx > -1) cats[idx] = entry;
+    else cats.push(entry);
+    await writeJson('categories.json', cats);
+    await recordAudit('category_saved', req, { name });
+    res.json({ success: true, data: entry });
+});
+
+app.put('/api/categories/:name', requireAdmin, async (req, res) => {
+    const oldName = String(req.params.name || '').trim();
+    const newName = String(req.body?.name || oldName).trim().slice(0, 60);
+    if (!oldName || !newName) return res.status(400).json({ success: false, message: 'Podaj nazwę kategorii.' });
+    const icon = String(req.body?.icon || '').trim().slice(0, 12) || defaultCategoryIcon(newName);
+    const sortOrder = Number.isFinite(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : 100;
+    const rawCats = await readJson('categories.json');
+    const cats = Array.isArray(rawCats) ? rawCats : [];
+    const filtered = cats.filter(c => String(c?.name || '').toLowerCase() !== oldName.toLowerCase() && String(c?.name || '').toLowerCase() !== newName.toLowerCase());
+    filtered.push({ name: newName, icon, sortOrder });
+    await writeJson('categories.json', filtered);
+
+    if (oldName.toLowerCase() !== newName.toLowerCase()) {
+        const products = await readJson('products.json');
+        if (Array.isArray(products)) {
+            let changed = false;
+            for (const p of products) {
+                if (String(p.category || '').trim().toLowerCase() === oldName.toLowerCase()) {
+                    p.category = newName;
+                    changed = true;
+                }
+            }
+            if (changed) await writeJson('products.json', products);
+        }
+    }
+    await recordAudit('category_updated', req, { oldName, newName });
+    res.json({ success: true, data: { name: newName, icon, sortOrder } });
+});
+
+app.delete('/api/categories/:name', requireAdmin, async (req, res) => {
+    const targetName = String(req.params.name || '').trim();
+    if (!targetName) return res.status(400).json({ success: false, message: 'Nieprawidłowa nazwa kategorii.' });
+    const rawCats = await readJson('categories.json');
+    const cats = (Array.isArray(rawCats) ? rawCats : []).filter(c => String(c?.name || '').toLowerCase() !== targetName.toLowerCase());
+    await writeJson('categories.json', cats);
+    const products = await readJson('products.json');
+    if (Array.isArray(products)) {
+        let changed = false;
+        for (const p of products) {
+            if (String(p.category || '').trim().toLowerCase() === targetName.toLowerCase()) {
+                p.category = 'Inne';
+                changed = true;
+            }
+        }
+        if (changed) await writeJson('products.json', products);
+    }
+    await recordAudit('category_deleted', req, { name: targetName });
+    res.json({ success: true });
+});
 app.post('/api/products/import', requireAdmin, async (req, res) => {
     const incoming = Array.isArray(req.body?.products) ? req.body.products : [];
     if (!incoming.length) return res.status(400).json({ success: false, message: 'Brak produktów do zaimportowania.' });
@@ -1199,6 +1313,138 @@ app.delete('/api/loyalty-cards/:barcode', requireAdmin, async (req, res) => {
     await writeJson('loyaltyCards.json', cards.filter(card => card.code !== req.params.barcode));
     res.json({ success: true });
 });
+app.post('/api/loyalty-cards/:barcode/reset-pin', requireAdmin, async (req, res) => {
+    const accounts = await readJson('customerAccounts.json');
+    const filtered = Array.isArray(accounts) ? accounts.filter(acc => acc.cardCode !== req.params.barcode) : [];
+    await writeJson('customerAccounts.json', filtered);
+    await recordAudit('customer_pin_reset', req, { cardCode: req.params.barcode });
+    res.json({ success: true });
+});
+
+// --- CUSTOMER PORTAL API (wtyczka customer-portal) ---
+const customerSessions = new Map();
+const CUSTOMER_SESSION_COOKIE = 'scs_customer_session';
+
+async function isPluginEnabled(pluginId) {
+    const state = await readPluginState();
+    const installedDir = path.join(PLUGIN_INSTALLED_DIR, pluginId);
+    try { await fs.access(path.join(installedDir, 'manifest.json')); } catch { return false; }
+    return state[pluginId]?.enabled === true;
+}
+
+async function requireCustomerPlugin(req, res, next) {
+    if (!await isPluginEnabled('customer-portal')) {
+        return res.status(404).json({ success: false, message: 'Portal klienta nie jest zainstalowany lub włączony.' });
+    }
+    next();
+}
+
+function requireCustomer(req, res, next) {
+    const token = parseCookies(req.headers.cookie)[CUSTOMER_SESSION_COOKIE];
+    const session = token && customerSessions.get(token);
+    if (!session || session.expiresAt <= Date.now()) {
+        if (token) customerSessions.delete(token);
+        return res.status(401).json({ success: false, message: 'Zaloguj się Kartą Klienta.' });
+    }
+    session.expiresAt = Date.now() + 24 * 60 * 60 * 1000;
+    req.customer = session;
+    req.customerSessionToken = token;
+    next();
+}
+
+function setCustomerSessionCookie(res, token) {
+    res.setHeader('Set-Cookie', `${CUSTOMER_SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/`);
+}
+
+app.post('/api/customer/register', requireCustomerPlugin, async (req, res) => {
+    const cardCode = String(req.body?.cardCode || '').trim();
+    const pin = String(req.body?.pin || '').trim();
+    const name = String(req.body?.name || '').trim().slice(0, 60);
+    if (!/^[A-Za-z0-9._-]{1,32}$/.test(cardCode) || !/^\d{4,8}$/.test(pin)) {
+        return res.status(400).json({ success: false, message: 'Podaj poprawny numer Karty Klienta oraz PIN (4–8 cyfr).' });
+    }
+    const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
+    const card = cards.find(c => c.code === cardCode);
+    if (!card) return res.status(404).json({ success: false, message: 'Nie znaleziono takiej Karty Klienta w sklepie.' });
+    const accounts = await readJson('customerAccounts.json');
+    const list = Array.isArray(accounts) ? accounts : [];
+    if (list.some(acc => acc.cardCode === cardCode)) {
+        return res.status(409).json({ success: false, message: 'Konto dla tej karty już istnieje — zaloguj się.' });
+    }
+    const account = {
+        cardCode,
+        name: name || card.label || 'Klient',
+        pinHash: pinHash(pin),
+        createdAt: new Date().toISOString()
+    };
+    list.push(account);
+    await writeJson('customerAccounts.json', list);
+    const token = crypto.randomBytes(24).toString('hex');
+    customerSessions.set(token, { cardCode: account.cardCode, name: account.name, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    setCustomerSessionCookie(res, token);
+    res.json({ success: true, customer: { cardCode: account.cardCode, name: account.name } });
+});
+
+app.post('/api/customer/login', requireCustomerPlugin, async (req, res) => {
+    const cardCode = String(req.body?.cardCode || '').trim();
+    const pin = String(req.body?.pin || '').trim();
+    if (!cardCode || !pin) return res.status(400).json({ success: false, message: 'Podaj numer karty i PIN.' });
+    const accounts = await readJson('customerAccounts.json');
+    const account = (Array.isArray(accounts) ? accounts : []).find(acc => acc.cardCode === cardCode);
+    if (!account || !pinMatches(account, pin)) {
+        return res.status(401).json({ success: false, message: 'Nieprawidłowy numer karty lub PIN.' });
+    }
+    const token = crypto.randomBytes(24).toString('hex');
+    customerSessions.set(token, { cardCode: account.cardCode, name: account.name, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    setCustomerSessionCookie(res, token);
+    res.json({ success: true, customer: { cardCode: account.cardCode, name: account.name } });
+});
+
+app.post('/api/customer/logout', (req, res) => {
+    const token = parseCookies(req.headers.cookie)[CUSTOMER_SESSION_COOKIE];
+    if (token) customerSessions.delete(token);
+    res.setHeader('Set-Cookie', `${CUSTOMER_SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+    res.json({ success: true });
+});
+
+app.get('/api/customer/me', requireCustomerPlugin, requireCustomer, async (req, res) => {
+    const transactions = await readJson('transactions.json');
+    const own = (Array.isArray(transactions) ? transactions : []).filter(t => t.loyaltyCardCode === req.customer.cardCode);
+    const totalSpent = own.reduce((sum, t) => sum + Number(t.total || 0), 0);
+    const totalSavings = own.reduce((sum, t) => sum + Number(t.savings || 0), 0);
+    const settings = await readJson('settings.json');
+    res.json({
+        success: true,
+        customer: {
+            cardCode: req.customer.cardCode,
+            name: req.customer.name,
+            storeName: settings?.storeName || 'Sklep',
+            receiptCount: own.length,
+            totalSpent: Math.round(totalSpent * 100) / 100,
+            totalSavings: Math.round(totalSavings * 100) / 100
+        }
+    });
+});
+
+app.get('/api/customer/receipts', requireCustomerPlugin, requireCustomer, async (req, res) => {
+    const transactions = await readJson('transactions.json');
+    const own = (Array.isArray(transactions) ? transactions : [])
+        .filter(t => t.loyaltyCardCode === req.customer.cardCode)
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+    res.json({ success: true, data: own });
+});
+
+app.get('/api/customer/receipts/:id', requireCustomerPlugin, requireCustomer, async (req, res) => {
+    const transactions = await readJson('transactions.json');
+    const tx = (Array.isArray(transactions) ? transactions : [])
+        .find(t => String(t.id) === String(req.params.id) && t.loyaltyCardCode === req.customer.cardCode);
+    if (!tx) return res.status(404).json({ success: false, message: 'Nie znaleziono e-paragonu.' });
+    res.json({ success: true, data: tx });
+});
+
+app.get('/klient', requireCustomerPlugin, async (req, res) => {
+    await serveFile(res, path.join(PLUGIN_INSTALLED_DIR, 'customer-portal', 'public', 'index.html'), 'text/html');
+});
 
 // --- PLUGIN CATALOG ---
 // Katalog wtyżek: manifesty w plugins/<id>/manifest.json, stan instalacji w plugins.json,
@@ -1207,7 +1453,19 @@ app.delete('/api/loyalty-cards/:barcode', requireAdmin, async (req, res) => {
 const PLUGIN_CATALOG_DIR = path.join(__dirname, 'plugins');
 const PLUGIN_STATE_FILE = 'plugins.json';
 const PLUGIN_INSTALLED_DIR = path.join(DATA_DIR, 'plugins');
-const ALLOWED_PLUGIN_PERMISSIONS = ['settings:read', 'settings:write', 'transaction:read', 'transaction:write', 'employees:read', 'media:write'];
+const DEFAULT_PLUGIN_REGISTRY_URL = process.env.PLUGIN_REGISTRY_URL || 'https://raw.githubusercontent.com/HubsysPL/SelfCheckoutPlugins/main/registry.json';
+const ALLOWED_PLUGIN_PERMISSIONS = [
+    'settings:read', 'settings:write',
+    'transaction:read', 'transaction:write',
+    'employees:read', 'media:write',
+    'loyalty:read', 'receipts:read', 'customer:auth', 'routes:register'
+];
+let remoteRegistryCache = { fetchedAt: 0, url: '', plugins: [], offline: false };
+const pluginZipUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 15 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => cb(null, /\.zip$/i.test(file.originalname || ''))
+});
 
 function compareVersions(left, right) {
     const a = String(left || '0').split('.').map(Number);
@@ -1225,61 +1483,222 @@ async function readPluginState() {
 }
 
 async function readPluginManifest(pluginId) {
-    const file = path.join(PLUGIN_CATALOG_DIR, pluginId, 'manifest.json');
+    for (const baseDir of [PLUGIN_CATALOG_DIR, PLUGIN_INSTALLED_DIR]) {
+        const file = path.join(baseDir, pluginId, 'manifest.json');
+        try {
+            const manifest = JSON.parse(await fs.readFile(file, 'utf8'));
+            if (manifest && typeof manifest === 'object') return manifest;
+        } catch (error) {}
+    }
+    return null;
+}
+
+async function fetchRemotePluginRegistry(force = false) {
+    const settings = await readJson('settings.json');
+    const url = String(settings?.pluginRegistryUrl || DEFAULT_PLUGIN_REGISTRY_URL).trim();
+    if (!url || !/^https?:\/\//i.test(url)) return { url: '', plugins: [], offline: true };
+    if (!force && remoteRegistryCache.url === url && (Date.now() - remoteRegistryCache.fetchedAt) < 5 * 60_000) {
+        return remoteRegistryCache;
+    }
     try {
-        const manifest = JSON.parse(await fs.readFile(file, 'utf8'));
-        return manifest && typeof manifest === 'object' ? manifest : null;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(url, { signal: controller.signal, headers: { 'Accept': 'application/json' } });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const plugins = Array.isArray(data?.plugins) ? data.plugins : [];
+        remoteRegistryCache = { fetchedAt: Date.now(), url, plugins, offline: false };
+        return remoteRegistryCache;
     } catch (error) {
-        return null;
+        remoteRegistryCache = { fetchedAt: Date.now(), url, plugins: [], offline: true };
+        return remoteRegistryCache;
     }
 }
 
-async function listPluginCatalog() {
+async function listPluginCatalog(forceRegistry = false) {
     const state = await readPluginState();
-    let entries = [];
-    try {
-        entries = await fs.readdir(PLUGIN_CATALOG_DIR, { withFileTypes: true });
-    } catch (error) {
-        entries = [];
+    const byId = new Map();
+
+    // 1. Wtyczki lokalne (w katalogu aplikacji plugins/) oraz już zainstalowane (DATA_DIR/plugins/)
+    for (const baseDir of [PLUGIN_CATALOG_DIR, PLUGIN_INSTALLED_DIR]) {
+        let entries = [];
+        try { entries = await fs.readdir(baseDir, { withFileTypes: true }); } catch { entries = []; }
+        for (const entry of entries.filter(item => item.isDirectory())) {
+            const manifest = await readPluginManifest(entry.name);
+            if (!manifest || !manifest.id || byId.has(manifest.id)) continue;
+            byId.set(manifest.id, { manifest, source: baseDir === PLUGIN_CATALOG_DIR ? 'local' : 'installed' });
+        }
     }
+
+    // 2. Wtyczki ze zdalnego rejestru (registry.json)
+    const registry = await fetchRemotePluginRegistry(forceRegistry);
+    for (const remoteItem of registry.plugins) {
+        if (!remoteItem || !remoteItem.id) continue;
+        const existing = byId.get(remoteItem.id);
+        if (existing) {
+            existing.remote = remoteItem;
+        } else {
+            byId.set(remoteItem.id, { manifest: remoteItem, remote: remoteItem, source: 'remote' });
+        }
+    }
+
     const catalog = [];
-    for (const entry of entries.filter(item => item.isDirectory())) {
-        const manifest = await readPluginManifest(entry.name);
-        if (!manifest || !manifest.id) continue;
+    for (const { manifest, remote, source } of byId.values()) {
         const pluginState = state[manifest.id] || {};
         const installedDir = path.join(PLUGIN_INSTALLED_DIR, manifest.id);
         let installed = false;
-        try { await fs.access(path.join(installedDir, 'manifest.json')); installed = true; } catch (error) { installed = false; }
+        let installedManifest = null;
+        try {
+            installedManifest = JSON.parse(await fs.readFile(path.join(installedDir, 'manifest.json'), 'utf8'));
+            installed = Boolean(installedManifest);
+        } catch { installed = false; }
+        const effective = installedManifest || manifest;
+        const latestVersion = remote?.version || manifest.version || '0.0.0';
+        const currentVersion = effective.version || '0.0.0';
         catalog.push({
-            id: manifest.id,
-            name: manifest.name || manifest.id,
-            version: manifest.version || '0.0.0',
-            description: manifest.description || '',
-            author: manifest.author || '',
-            license: manifest.license || '',
-            entry: manifest.entry || '',
-            launchUrl: typeof manifest.launchUrl === 'string' && manifest.launchUrl.startsWith('/') ? manifest.launchUrl : '',
-            minAppVersion: manifest.minAppVersion || '0.0.0',
-            permissions: Array.isArray(manifest.permissions) ? manifest.permissions : [],
-            configSchema: manifest.config && typeof manifest.config === 'object' ? manifest.config : {},
-            files: manifest.files && typeof manifest.files === 'object' ? manifest.files : {},
-            bundled: manifest.bundled === true,
-            defaultEnabled: manifest.defaultEnabled === true,
-            compatible: compareVersions(VERSION, manifest.minAppVersion || '0.0.0') >= 0,
+            id: effective.id,
+            name: effective.name || effective.id,
+            version: currentVersion,
+            latestVersion,
+            updateAvailable: Boolean(installed && remote && compareVersions(latestVersion, currentVersion) > 0),
+            description: effective.description || '',
+            author: effective.author || '',
+            license: effective.license || '',
+            entry: effective.entry || '',
+            launchUrl: typeof effective.launchUrl === 'string' && effective.launchUrl.startsWith('/') ? effective.launchUrl : '',
+            minAppVersion: effective.minAppVersion || '0.0.0',
+            permissions: Array.isArray(effective.permissions) ? effective.permissions : [],
+            configSchema: effective.config && typeof effective.config === 'object' ? effective.config : {},
+            files: effective.files && typeof effective.files === 'object' ? effective.files : {},
+            bundled: effective.bundled === true,
+            remote: source === 'remote' || Boolean(remote),
+            verified: Boolean(remote?.verified || effective.bundled),
+            downloadUrl: remote?.downloadUrl || '',
+            defaultEnabled: effective.defaultEnabled === true,
+            compatible: compareVersions(VERSION, effective.minAppVersion || '0.0.0') >= 0,
             installed,
             enabled: pluginState.enabled === true,
             config: Object.fromEntries(
-                Object.entries(manifest.config && typeof manifest.config === 'object' ? manifest.config : {})
+                Object.entries(effective.config && typeof effective.config === 'object' ? effective.config : {})
                     .map(([key, def]) => [key, pluginState.config?.[key] !== undefined ? pluginState.config[key] : def?.default])
                     .concat(Object.entries(pluginState.config && typeof pluginState.config === 'object' ? pluginState.config : {}))
             ),
             installedAt: pluginState.installedAt || null
         });
     }
-    return catalog.sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+    return {
+        catalog: catalog.sort((a, b) => a.name.localeCompare(b.name, 'pl')),
+        registry: { url: registry.url, offline: registry.offline }
+    };
+}
+
+async function finalizeInstalledPlugin(manifest, targetDir, req, res) {
+    for (const [file, expected] of Object.entries(manifest.files || {})) {
+        const filePath = path.join(targetDir, file);
+        try {
+            const digest = `sha256:${crypto.createHash('sha256').update(await fs.readFile(filePath)).digest('hex')}`;
+            if (digest !== expected) {
+                await fs.rm(targetDir, { recursive: true, force: true });
+                return res.status(500).json({ success: false, message: `Weryfikacja pliku ${file} nie powiodła się — wtyczka nie została zainstalowana.` });
+            }
+        } catch (error) {
+            await fs.rm(targetDir, { recursive: true, force: true });
+            return res.status(500).json({ success: false, message: `Brak pliku ${file} w paczce wtyczki.` });
+        }
+    }
+    const state = await readPluginState();
+    const schema = manifest.config && typeof manifest.config === 'object' ? manifest.config : {};
+    const defaultConfig = {};
+    for (const [key, def] of Object.entries(schema)) {
+        if (def && def.default !== undefined) defaultConfig[key] = def.default;
+    }
+    state[manifest.id] = {
+        enabled: state[manifest.id]?.enabled === true || manifest.defaultEnabled === true,
+        installedAt: new Date().toISOString(),
+        config: { ...defaultConfig, ...(state[manifest.id]?.config && typeof state[manifest.id].config === 'object' ? state[manifest.id].config : {}) }
+    };
+    if (!await writeJson(PLUGIN_STATE_FILE, state)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać stanu wtyczek.' });
+    await recordAudit('plugin_installed', req, { pluginId: manifest.id, version: manifest.version });
+    res.json({ success: true, plugin: manifest.id, version: manifest.version });
+}
+
+async function installPluginFromZipBuffer(zipBuffer, expectedSha256, req, res) {
+    if (expectedSha256) {
+        const actual = `sha256:${crypto.createHash('sha256').update(zipBuffer).digest('hex')}`;
+        const normalizedExpected = expectedSha256.startsWith('sha256:') ? expectedSha256 : `sha256:${expectedSha256}`;
+        if (actual !== normalizedExpected) {
+            return res.status(400).json({ success: false, message: 'Suma kontrolna SHA-256 paczki ZIP nie zgadza się.' });
+        }
+    }
+    let zip;
+    try { zip = new AdmZip(zipBuffer); }
+    catch { return res.status(400).json({ success: false, message: 'Nieprawidłowe archiwum ZIP.' }); }
+    const entries = zip.getEntries().filter(entry => !entry.isDirectory);
+    const manifestEntry = entries.find(entry => entry.entryName === 'manifest.json' || /^[^/]+\/manifest\.json$/.test(entry.entryName));
+    if (!manifestEntry) return res.status(400).json({ success: false, message: 'Brak pliku manifest.json w paczce ZIP.' });
+    const prefix = manifestEntry.entryName.includes('/') ? `${manifestEntry.entryName.split('/')[0]}/` : '';
+
+    let manifest;
+    try { manifest = JSON.parse(manifestEntry.getData().toString('utf8')); }
+    catch { return res.status(400).json({ success: false, message: 'Plik manifest.json ma nieprawidłowy format JSON.' }); }
+    if (!manifest || typeof manifest.id !== 'string' || !/^[a-z0-9-]+$/.test(manifest.id)) {
+        return res.status(400).json({ success: false, message: 'Nieprawidłowe ID wtyczki w manifest.json.' });
+    }
+    const permissions = Array.isArray(manifest.permissions) ? manifest.permissions : [];
+    const unknown = permissions.filter(permission => !ALLOWED_PLUGIN_PERMISSIONS.includes(permission));
+    if (unknown.length) return res.status(400).json({ success: false, message: `Wtyczka prosi o nieznane uprawnienia: ${unknown.join(', ')}.` });
+    if (compareVersions(VERSION, manifest.minAppVersion || '0.0.0') < 0) {
+        return res.status(409).json({ success: false, message: `Wtyczka wymaga wersji ${manifest.minAppVersion} albo nowszej (aplikacja: ${VERSION}).` });
+    }
+
+    const targetDir = path.resolve(PLUGIN_INSTALLED_DIR, manifest.id);
+    await fs.rm(targetDir, { recursive: true, force: true });
+    await fs.mkdir(targetDir, { recursive: true });
+    try {
+        for (const entry of entries) {
+            if (prefix && !entry.entryName.startsWith(prefix)) continue;
+            const rel = prefix ? entry.entryName.slice(prefix.length) : entry.entryName;
+            if (!rel || rel.includes('..') || path.isAbsolute(rel)) {
+                await fs.rm(targetDir, { recursive: true, force: true });
+                return res.status(400).json({ success: false, message: 'Wykryto niedozwoloną ścieżkę w archiwum ZIP.' });
+            }
+            const dest = path.resolve(targetDir, rel);
+            if (!dest.startsWith(targetDir + path.sep)) {
+                await fs.rm(targetDir, { recursive: true, force: true });
+                return res.status(400).json({ success: false, message: 'Wykryto próbę wyjścia poza katalog wtyczki.' });
+            }
+            await fs.mkdir(path.dirname(dest), { recursive: true });
+            await fs.writeFile(dest, entry.getData());
+        }
+    } catch (error) {
+        await fs.rm(targetDir, { recursive: true, force: true });
+        return res.status(500).json({ success: false, message: `Nie udało się rozpakować wtyczki: ${error.message}` });
+    }
+    await finalizeInstalledPlugin(manifest, targetDir, req, res);
 }
 
 async function installPlugin(pluginId, req, res) {
+    const localManifestFile = path.join(PLUGIN_CATALOG_DIR, pluginId, 'manifest.json');
+    let hasLocal = false;
+    try { await fs.access(localManifestFile); hasLocal = true; } catch { hasLocal = false; }
+
+    if (!hasLocal) {
+        const registry = await fetchRemotePluginRegistry(true);
+        const remote = registry.plugins.find(item => item.id === pluginId);
+        if (!remote || !remote.downloadUrl) {
+            return res.status(404).json({ success: false, message: 'Nie znaleziono wtyczki w katalogu lokalnym ani zdalnym.' });
+        }
+        try {
+            const response = await fetch(remote.downloadUrl);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const buffer = Buffer.from(await response.arrayBuffer());
+            return await installPluginFromZipBuffer(buffer, remote.sha256 || '', req, res);
+        } catch (error) {
+            return res.status(502).json({ success: false, message: `Nie udało się pobrać wtyczki: ${error.message}` });
+        }
+    }
+
     const manifest = await readPluginManifest(pluginId);
     if (!manifest) return res.status(404).json({ success: false, message: 'Nie znaleziono wtyczki w katalogu.' });
     const permissions = Array.isArray(manifest.permissions) ? manifest.permissions : [];
@@ -1297,35 +1716,13 @@ async function installPlugin(pluginId, req, res) {
     } catch (error) {
         return res.status(500).json({ success: false, message: `Nie udało się zainstalować wtyczki: ${error.message}` });
     }
-    for (const [file, expected] of Object.entries(manifest.files || {})) {
-        const filePath = path.join(targetDir, file);
-        try {
-            const digest = `sha256:${crypto.createHash('sha256').update(await fs.readFile(filePath)).digest('hex')}`;
-            if (digest !== expected) {
-                await fs.rm(targetDir, { recursive: true, force: true });
-                return res.status(500).json({ success: false, message: `Weryfikacja pliku ${file} nie powiodła się — wtyczka nie została zainstalowana.` });
-            }
-        } catch (error) {
-            await fs.rm(targetDir, { recursive: true, force: true });
-            return res.status(500).json({ success: false, message: `Brak pliku ${file} w paczce wtyczki.` });
-        }
-    }
-    const state = await readPluginState();
-    state[manifest.id] = {
-        enabled: state[manifest.id]?.enabled === true || manifest.defaultEnabled === true,
-        installedAt: new Date().toISOString(),
-        config: state[manifest.id]?.config && typeof state[manifest.id].config === 'object' ? state[manifest.id].config : {}
-    };
-    if (!await writeJson(PLUGIN_STATE_FILE, state)) return res.status(500).json({ success: false, message: 'Nie udało się zapisać stanu wtyczek.' });
-    await recordAudit('plugin_installed', req, { pluginId: manifest.id, version: manifest.version });
-    res.json({ success: true, plugin: manifest.id });
+    await finalizeInstalledPlugin(manifest, targetDir, req, res);
 }
 
 // Publiczny widok dla kasy POS — tylko wtyczki zainstalowane i włączone.
 // Nie wymaga sesji admina, bo kasa ładuje moduły bez logowania.
 app.get('/api/plugins/enabled', async (req, res) => {
-    const state = await readPluginState();
-    const catalog = await listPluginCatalog();
+    const { catalog } = await listPluginCatalog();
     res.json({
         data: catalog
             .filter(plugin => plugin.installed && plugin.enabled)
@@ -1341,7 +1738,13 @@ app.get('/api/plugins/enabled', async (req, res) => {
     });
 });
 app.get('/api/plugins', requireAdmin, async (req, res) => {
-    res.json({ data: await listPluginCatalog(), version: VERSION, permissions: ALLOWED_PLUGIN_PERMISSIONS });
+    const force = req.query.refresh === '1';
+    const { catalog, registry } = await listPluginCatalog(force);
+    res.json({ data: catalog, registry, version: VERSION, permissions: ALLOWED_PLUGIN_PERMISSIONS });
+});
+app.post('/api/plugins/install-zip', requireAdmin, pluginZipUpload.single('package'), async (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, message: 'Wybierz paczkę wtyczki (.zip).' });
+    await installPluginFromZipBuffer(req.file.buffer, '', req, res);
 });
 app.post('/api/plugins/:id/install', requireAdmin, async (req, res) => {
     await installPlugin(req.params.id, req, res);

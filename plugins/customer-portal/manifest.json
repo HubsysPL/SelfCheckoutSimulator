@@ -1,0 +1,26 @@
+{
+  "id": "customer-portal",
+  "name": "Panel Klienta — e-Paragony",
+  "version": "1.0.0",
+  "description": "Portal dla klientów sklepu (/klient): logowanie Kartą Klienta, historia e-paragonów, podsumowanie oszczędności z promocji oraz cyfrowa karta z kodem kreskowym.",
+  "author": "HubsysPL",
+  "license": "MIT",
+  "entry": "",
+  "launchUrl": "/klient",
+  "minAppVersion": "1.1.0",
+  "bundled": false,
+  "defaultEnabled": false,
+  "permissions": [
+    "loyalty:read",
+    "receipts:read",
+    "customer:auth",
+    "routes:register"
+  ],
+  "config": {
+    "allowSelfRegistration": {
+      "type": "boolean",
+      "label": "Pozwalaj klientom na samodzielną rejestrację PIN-u",
+      "default": true
+    }
+  }
+}

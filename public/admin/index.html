@@ -279,6 +279,7 @@
                 <div class="btn-group">
                     <a href="/pos" class="btn btn-sm">◱ Powrót do kasy</a>
                     <a href="/terminal?posId=POS-01" target="_blank" rel="noopener" class="btn btn-sm">💳 Terminal</a>
+                    <button class="btn btn-sm" data-role-manager onclick="changeMyPin()">🔑 Zmień PIN</button>
                     <button class="btn btn-sm btn-outline-danger" onclick="logout()">Wyloguj</button>
                 </div>
             </div>
@@ -300,8 +301,11 @@
                 </div>
                 <div class="admin-nav-group">
                     <div class="admin-nav-group-title">Sprzedaż i personel</div>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#posRegisters"><span class="nav-icon">🛒</span>Stanowiska POS</button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#paymentTerminals"><span class="nav-icon">📟</span>Terminale płatnicze</button>
                     <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#employees"><span class="nav-icon">👥</span>Pracownicy</button>
                     <button class="admin-nav-link" role="tab" data-role-manager data-bs-toggle="tab" data-bs-target="#transactions"><span class="nav-icon">🧾</span>Transakcje<span class="nav-count" id="navCountTransactions"></span></button>
+                    <button class="admin-nav-link" role="tab" data-role-manager data-bs-toggle="tab" data-bs-target="#dailyReports"><span class="nav-icon">📊</span>Raporty dobowe</button>
                 </div>
                 <div class="admin-nav-group">
                     <div class="admin-nav-group-title">Komunikacja</div>
@@ -334,6 +338,7 @@
                         <button class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('productsImportInput').click()">📥 Import</button>
                         <button class="btn btn-outline-secondary btn-sm" onclick="exportProductsCsv()">📤 CSV</button>
                         <button class="btn btn-outline-secondary btn-sm" onclick="exportProductsJson()">📤 JSON</button>
+                        <button class="btn btn-outline-primary btn-sm" onclick="openCategoriesModal()">📁 Kategorie</button>
                         <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addProductModal">+ Dodaj produkt</button>
                     </div>
                 </div>
@@ -416,7 +421,8 @@
                 <div class="mb-3">
                     <h3>Komunikaty głosowe</h3>
                     <p class="text-muted mb-0">Odsłuchaj komunikat, wgraj własne nagranie lub przywróć wersję domyślną. Obsługiwane formaty: MP3, WAV, OGG i M4A (maks. 10 MB).</p>
-                    <p class="small text-muted">Wybierz moment odtwarzania dla każdego nagrania. Każde zdarzenie może uruchamiać jeden komunikat. Zapisane ustawienia będą stosowane przez wszystkie kasy przy kolejnych zdarzeniach.</p>
+                    <p class="small text-muted mb-1">Wybierz moment odtwarzania dla każdego nagrania. Każde zdarzenie może uruchamiać jeden komunikat. Zapisane ustawienia będą stosowane przez wszystkie kasy przy kolejnych zdarzeniach.</p>
+                    <p class="small text-muted mb-0">💡 Wskazówka: własne komunikaty lektorskie (<code>.wav</code> / <code>.mp3</code>) możesz wygenerować np. na <a href="https://ttsmaker.com/pl" target="_blank" rel="noopener noreferrer">ttsmaker.com/pl ↗</a>.</p>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
@@ -588,7 +594,8 @@ npm start</code></pre>
                     <div class="col-md-6">
                         <div class="card p-4">
                             <h3>Komunikaty</h3>
-                            <p class="small text-muted">Np. „kierownik sklepu proszony na linię kas”, informacja o promocji, zbliżające się zamknięcie sklepu. Komunikat odtwarza się cyklicznie na wszystkich kasach.</p>
+                            <p class="small text-muted mb-2">Np. „kierownik sklepu proszony na linię kas”, informacja o promocji, zbliżające się zamknięcie sklepu. Komunikat odtwarza się cyklicznie na wszystkich kasach.</p>
+                            <p class="small text-muted mb-3">💡 Własne komunikaty głosowe (<code>.wav</code> / <code>.mp3</code>) wygenerujesz np. na <a href="https://ttsmaker.com/pl" target="_blank" rel="noopener noreferrer">ttsmaker.com/pl ↗</a>.</p>
                             <div class="input-group mb-2">
                                 <input type="text" class="form-control" id="newAnnouncementLabel" placeholder="Nazwa komunikatu">
                                 <button class="btn btn-primary" onclick="addAnnouncement()">Dodaj</button>
@@ -665,94 +672,140 @@ npm start</code></pre>
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div>
                         <h3 class="mb-1">Katalog wtyczek</h3>
-                        <p class="small text-muted mb-0">Moduły rozszerzające kasę. Każda wtyczka ma własny manifest: wersję, wymagane uprawnienia, minimalną wersję aplikacji i sumy kontrolne plików.</p>
+                        <p class="small text-muted mb-0">Moduły rozszerzające kasę i sklep. Wtyczki opcjonalne można pobierać ze zdalnego rejestru lub wgrywać z paczki <code>.zip</code>.</p>
                     </div>
-                    <div class="d-flex gap-2 align-items-center">
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <input type="file" id="pluginZipInput" class="d-none" accept=".zip,application/zip" onchange="installPluginFromZip(this)">
+                        <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('pluginZipInput').click()">📥 Zainstaluj z ZIP</button>
                         <select class="form-select form-select-sm" id="pluginFilter" onchange="renderPluginsCatalog()" aria-label="Filtruj wtyczki" style="width:auto">
                             <option value="all">Wszystkie</option>
                             <option value="enabled">Włączone</option>
                             <option value="installed">Zainstalowane</option>
                             <option value="available">Niezainstalowane</option>
                         </select>
-                        <input type="search" class="form-control form-control-sm" id="pluginSearch" placeholder="Szukaj wtyczki..." oninput="renderPluginsCatalog()" aria-label="Szukaj wtyczki" style="width:180px">
-                        <button class="btn btn-sm btn-outline-secondary" onclick="loadPlugins()">Odśwież</button>
+                        <input type="search" class="form-control form-control-sm" id="pluginSearch" placeholder="Szukaj wtyczki..." oninput="renderPluginsCatalog()" aria-label="Szukaj wtyczki" style="width:170px">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="loadPlugins(true)">Odśwież</button>
                     </div>
                 </div>
+                <div id="pluginRegistryInfo" class="small text-muted mb-2"></div>
                 <div id="pluginCatalogStatus" class="alert d-none py-2 px-3 small mb-3" role="status"></div>
                 <div id="pluginsList" class="row g-3"></div>
             </div>
 
-            <!-- System -->
-            <div class="tab-pane fade" role="tabpanel" id="system">
+            <!-- Stanowiska POS -->
+            <div class="tab-pane fade" role="tabpanel" id="posRegisters" data-role-admin>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Stanowiska POS</h3>
+                        <div class="small text-muted">Podgląd kas samoobsługowych online oraz zdalna aktualizacja stanowisk.</div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="loadPosStatuses()">Odśwież</button>
+                        <a href="/pos" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Otwórz kasę POS ↗</a>
+                    </div>
+                </div>
+                <div class="table-responsive mb-3">
+                    <table class="table table-hover align-middle">
+                        <thead><tr><th>Kasa</th><th>Wersja</th><th>Stan / etap</th><th>Postęp</th><th>Kontakt</th></tr></thead>
+                        <tbody id="posStatusesTableBody"><tr><td colspan="5" class="text-muted">Brak danych</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button data-role-admin class="btn btn-warning btn-sm" onclick="startPosUpdate()">Aktualizuj kasy online</button>
+                    <button data-role-admin class="btn btn-outline-secondary btn-sm" onclick="cancelPosUpdate()">Anuluj trwającą aktualizację</button>
+                </div>
+                <small class="text-muted d-block mt-2">Kasa, która przestała raportować postęp, jest oznaczana jako nieudana po 5 minutach — nowa aktualizacja wtedy nie jest blokowana.</small>
+            </div>
+
+            <!-- Terminale płatnicze -->
+            <div class="tab-pane fade" role="tabpanel" id="paymentTerminals" data-role-admin>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Terminale płatnicze</h3>
+                        <div class="small text-muted">Podłączone emulatory terminali (Karta + BLIK + reklamy w trybie wolnym) i ich aktualizacje.</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="loadTerminalDevices()">Odśwież</button>
+                        <button class="btn btn-sm btn-warning" onclick="updateTerminals()">🔄 Aktualizuj terminale</button>
+                        <a href="/terminal?posId=POS-01" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Otwórz terminal POS-01 ↗</a>
+                    </div>
+                </div>
+                <div class="table-responsive mb-3">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead><tr><th>Kasa</th><th>Wersja</th><th>Status</th><th>Ostatni sygnał</th><th class="text-end">Akcje</th></tr></thead>
+                        <tbody id="terminalDevicesTableBody"><tr><td colspan="5" class="text-muted">Brak podłączonych terminali.</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="card bg-light border-0">
+                    <div class="card-body py-2 px-3 small text-muted">
+                        💡 Uruchom terminal dla dowolnej kasy pod adresem <code>/terminal?posId=POS-01</code> (lub <code>POS-02</code> itd.). Reklamy dla trybu wolnego ustawisz w zakładce <strong>Jednostki reklamowe</strong>, a interwał zmian w <strong>Wtyczki → Emulator terminala</strong>.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Raporty dobowe -->
+            <div class="tab-pane fade" role="tabpanel" id="dailyReports" data-role-manager>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Raporty dobowe</h3>
+                        <div class="small text-muted">Zestawienia sprzedaży z wybranego dnia oraz eksport do pliku CSV.</div>
+                    </div>
+                </div>
                 <div class="row">
                     <div class="col-md-6">
-                        <div class="card mb-3">
-                            <div class="card-header d-flex justify-content-between align-items-center"><span>Stan kas POS</span><button class="btn btn-sm btn-outline-secondary" onclick="loadPosStatuses()">Odśwież</button></div>
-                            <div class="card-body">
-                                <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Kasa</th><th>Wersja</th><th>Stan / etap</th><th>Postęp</th><th>Kontakt</th></tr></thead><tbody id="posStatusesTableBody"><tr><td colspan="5" class="text-muted">Brak danych</td></tr></tbody></table></div>
-                                <button data-role-admin class="btn btn-warning w-100" onclick="startPosUpdate()">Aktualizuj kasy online</button>
-                                <button data-role-admin class="btn btn-outline-secondary w-100 mt-2" onclick="cancelPosUpdate()">Anuluj trwającą aktualizację</button>
-                                <small class="text-muted d-block mt-1">Kasa, która przestała raportować postęp, jest oznaczana jako nieudana po 5 minutach — nowa aktualizacja wtedy nie jest blokowana.</small>
-                            </div>
+                        <div class="input-group mb-3">
+                            <input type="date" id="dailyReportDate" class="form-control">
+                            <button class="btn btn-primary" onclick="loadDailyReport()">Pokaż raport</button>
                         </div>
-                        <div class="card mb-3">
-                            <div class="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap">
-                                <span>Terminale płatnicze</span>
-                                <div class="d-flex gap-2">
-                                    <button class="btn btn-sm btn-warning" onclick="updateTerminals()">🔄 Aktualizuj terminale</button>
-                                    <a href="/terminal?posId=POS-01" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">Otwórz terminal ↗</a>
-                                </div>
-                            </div>
-                            <div class="card-body">
-                                <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Kasa</th><th>Wersja</th><th>Status</th><th>Ostatni sygnał</th><th></th></tr></thead><tbody id="terminalDevicesTableBody"><tr><td colspan="5" class="text-muted">Brak podłączonych terminali.</td></tr></tbody></table></div>
-                            </div>
-                        </div>
-                        <div class="card mb-3" data-role-manager>
-                            <div class="card-header">Raport dobowy</div>
-                            <div class="card-body">
-                                <div class="input-group mb-2"><input type="date" id="dailyReportDate" class="form-control"><button class="btn btn-outline-primary" onclick="loadDailyReport()">Pokaż</button></div>
-                                <div id="dailyReportSummary" class="small"></div>
-                                <a id="dailyReportCsv" class="btn btn-outline-secondary btn-sm mt-2" href="#" style="display:none">Pobierz CSV</a>
-                            </div>
-                        </div>
-                        <div class="card mb-3" data-role-manager>
-                            <div class="card-header">Bezpieczeństwo konta</div>
-                            <div class="card-body"><button class="btn btn-outline-primary w-100" onclick="changeMyPin()">Zmień mój PIN</button></div>
-                        </div>
+                    </div>
+                </div>
+                <div id="dailyReportSummary" class="small mb-2"></div>
+                <a id="dailyReportCsv" class="btn btn-outline-secondary btn-sm mt-2" href="#" style="display:none">Pobierz CSV</a>
+            </div>
+
+            <!-- System -->
+            <div class="tab-pane fade" role="tabpanel" id="system">
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">System i aktualizacje</h3>
+                        <div class="small text-muted">Status serwera, tryb serwisowy, kopia zapasowa oraz aktualizacje.</div>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
                         <div class="card mb-3">
                             <div class="card-header bg-dark text-white">Status Systemu</div>
                             <div class="card-body">
-                                <p>Wersja: <strong id="sysVersion">--</strong></p>
-                                <p>Status: <span id="sysStatus" class="badge bg-success">Online</span></p>
-                                <hr>
+                                <p class="mb-2">Wersja: <strong id="sysVersion">--</strong></p>
+                                <p class="mb-3">Status: <span id="sysStatus" class="badge bg-success">Online</span></p>
                                 <button data-role-admin class="btn btn-warning w-100" id="btnMaintenance" onclick="toggleMaintenance()">Włącz Tryb Serwisowy</button>
-                                <small class="text-muted">Blokuje kasę przed klientami (np. na czas inwentaryzacji).</small>
+                                <small class="text-muted d-block mt-2">Blokuje kasę przed klientami (np. na czas inwentaryzacji).</small>
+                            </div>
+                        </div>
+                        <div class="card mb-3" data-role-admin>
+                            <div class="card-header">Kopia zapasowa danych</div>
+                            <div class="card-body">
+                                <p class="small text-muted mb-3">Pobierz wszystkie dane sklepu (produkty, ustawienia, transakcje, karty) jako archiwum ZIP.</p>
+                                <a href="/api/system/backup" class="btn btn-primary w-100">📥 Pobierz Backup (ZIP)</a>
                             </div>
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <div class="card mb-3" data-role-admin>
-                            <div class="card-header">Kopia Zapasowa</div>
+                        <div class="card mb-3" id="localPosUpdateCard" data-role-admin style="display:none">
+                            <div class="card-header">Aktualizacja tego POS (desktop)</div>
                             <div class="card-body">
-                                <p>Pobierz wszystkie dane (JSON) jako plik ZIP.</p>
-                                <a href="/api/system/backup" class="btn btn-primary w-100">Pobierz Backup</a>
+                                <p id="updateStatus" class="mb-2">Wersja programu POS na tym urządzeniu: <span id="appVersion">Ładowanie…</span></p>
+                                <p class="small text-muted">Ta opcja dotyczy aplikacji POS na komputerze, na którym jest uruchomiona. Aktualizacje wszystkich kas uruchamia przycisk „Aktualizuj kasy online”.</p>
+                                <button id="checkUpdatesButton" class="btn btn-outline-primary w-100" onclick="checkUpdates()">Sprawdź aktualizację tego POS</button>
+                                <div id="updateInfo" class="mt-2" style="display:none;">
+                                    <p id="updateMessage" class="alert alert-info mb-2"></p>
+                                    <button id="downloadUpdateButton" class="btn btn-success w-100" onclick="downloadUpdate()" style="display:none;">Pobierz aktualizację</button>
+                                    <button id="installUpdateButton" class="btn btn-success w-100" onclick="installUpdate()" style="display:none;">Uruchom ponownie i zainstaluj</button>
+                                </div>
+                                <div id="adminRolloutStatus" class="alert alert-secondary mt-2 mb-0" style="display:none" role="status"></div>
                             </div>
                         </div>
                         <div class="card" data-role-admin>
-                            <div class="card-header">Aktualizacja</div>
-                            <div class="card-body">
-                <p id="updateStatus" class="mb-2">Wersja programu POS na tym urządzeniu: <span id="appVersion">Ładowanie…</span></p>
-                <p class="small text-muted">Ta opcja dotyczy aplikacji POS na komputerze, na którym jest uruchomiona. Aktualizacje wszystkich kas uruchamia przycisk „Aktualizuj kasy online”.</p>
-                <button id="checkUpdatesButton" class="btn btn-outline-primary w-100" onclick="checkUpdates()">Sprawdź aktualizację tego POS</button>
-                <div id="updateInfo" class="mt-2" style="display:none;">
-                    <p id="updateMessage" class="alert alert-info mb-2"></p>
-                    <button id="downloadUpdateButton" class="btn btn-success w-100" onclick="downloadUpdate()" style="display:none;">Pobierz aktualizację</button>
-                    <button id="installUpdateButton" class="btn btn-success w-100" onclick="installUpdate()" style="display:none;">Uruchom ponownie i zainstaluj</button>
-                </div>
-                <div id="adminRolloutStatus" class="alert alert-secondary mt-2 mb-0" style="display:none" role="status"></div>
-                            </div>
-                        </div>
-                        <div class="card mt-3" data-role-admin>
                             <div class="card-header">Aktualizacja serwera sklepu</div>
                             <div class="card-body">
                                 <p class="mb-2">Wersja serwera: <strong id="serverUpdateVersion">Ładowanie…</strong></p>
@@ -782,6 +835,46 @@ npm start</code></pre>
             </div>
             <div>Symulator nie łączy się z żadnym operatorem płatniczym ani urządzeniem fiskalnym.</div>
         </footer>
+    </div>
+
+    <!-- Modal Kategorii -->
+    <div class="modal fade" id="categoriesModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Zarządzanie kategoriami produktów</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-2 mb-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label small mb-1">Nazwa kategorii</label>
+                            <input type="text" id="newCategoryName" class="form-control form-control-sm" placeholder="np. Napoje">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">Ikona (emoji)</label>
+                            <input type="text" id="newCategoryIcon" class="form-control form-control-sm" placeholder="🥤" maxlength="12">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">Kolejność</label>
+                            <input type="number" id="newCategoryOrder" class="form-control form-control-sm" value="100">
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-primary btn-sm w-100" onclick="addCategory()">Dodaj</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th>Ikona</th><th>Nazwa</th><th>Kolejność</th><th>Produkty</th><th class="text-end">Akcje</th></tr></thead>
+                            <tbody id="categoriesTableBody"><tr><td colspan="5" class="text-muted">Ładowanie...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Zamknij</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Modal Produktu -->
@@ -935,6 +1028,8 @@ npm start</code></pre>
         }
         function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[character]); }
         if (window.desktopAPI?.getVersion) {
+            const card = document.getElementById('localPosUpdateCard');
+            if (card) card.style.display = '';
             window.desktopAPI.getVersion().then(version => {
                 document.getElementById('appVersion').textContent = version;
             });
@@ -1408,11 +1503,15 @@ npm start</code></pre>
         window.desktopAPI?.onUpdateState?.(showUpdateState);
 
         async function loadProducts() {
-            const res = await fetch(`${API_URL}/products`);
+            const [res, catRes] = await Promise.all([
+                fetch(`${API_URL}/products`),
+                fetch(`${API_URL}/categories`).catch(() => null)
+            ]);
             const data = await res.json();
+            const catData = catRes && catRes.ok ? (await catRes.json()).data || [] : [];
             const navProd = document.getElementById('navCountProducts');
             if (navProd) navProd.textContent = String(data.length);
-            const categories = [...new Set(data.map(p => p.category))];
+            const categories = [...new Set([...catData.map(c => c.name), ...data.map(p => p.category)].filter(Boolean))];
             document.getElementById('categorySuggestions').innerHTML = categories.map(c => `<option value="${escapeHtml(c)}">`).join('');
             document.getElementById('productsTableBody').innerHTML = data.map(p => `
                 <tr><td>${escapeHtml(p.barcode)}</td><td>${escapeHtml(p.name)}</td><td>${Number(p.price).toFixed(2)} zł</td><td>${Number(p.vatRate ?? 23)}%</td><td>${escapeHtml(p.category)}</td><td>${p.minimumAge ? `${Number(p.minimumAge)}+` : '—'}</td><td class="text-end text-nowrap"><button class="btn btn-outline-primary btn-sm" data-edit-product="${escapeHtml(p.barcode)}">Edytuj</button> <button class="btn btn-danger btn-sm" data-product-barcode="${escapeHtml(p.barcode)}">Usuń</button></td></tr>
@@ -1462,6 +1561,76 @@ npm start</code></pre>
             if (!msg) { box.className = 'alert d-none py-2 px-3 small mb-3'; box.textContent = ''; return; }
             box.className = `alert ${isError ? 'alert-danger' : 'alert-success'} py-2 px-3 small mb-3`;
             box.textContent = msg;
+        }
+
+        async function openCategoriesModal() {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('categoriesModal')).show();
+            await loadCategoriesTable();
+        }
+
+        async function loadCategoriesTable() {
+            const body = document.getElementById('categoriesTableBody');
+            if (!body) return;
+            const res = await fetch(`${API_URL}/categories`);
+            if (!res.ok) return;
+            const cats = (await res.json()).data || [];
+            body.innerHTML = cats.length ? cats.map(c => `
+                <tr>
+                    <td style="font-size:1.25rem">${escapeHtml(c.icon || '📦')}</td>
+                    <td><strong>${escapeHtml(c.name)}</strong></td>
+                    <td>${Number(c.sortOrder ?? 100)}</td>
+                    <td><span class="badge bg-light text-dark border">${Number(c.productCount || 0)}</span></td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-outline-primary btn-sm" onclick="editCategory('${escapeHtml(c.name)}', '${escapeHtml(c.icon || '')}', ${Number(c.sortOrder ?? 100)})">Edytuj</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteCategory('${escapeHtml(c.name)}', ${Number(c.productCount || 0)})">Usuń</button>
+                    </td>
+                </tr>`).join('') : '<tr><td colspan="5" class="text-muted">Brak kategorii.</td></tr>';
+        }
+
+        async function addCategory() {
+            const name = document.getElementById('newCategoryName').value.trim();
+            const icon = document.getElementById('newCategoryIcon').value.trim();
+            const sortOrder = Number(document.getElementById('newCategoryOrder').value || 100);
+            if (!name) { showAdminToast('Podaj nazwę kategorii.', 'error'); return; }
+            const res = await fetch(`${API_URL}/categories`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, icon, sortOrder })
+            });
+            const result = await res.json().catch(() => ({}));
+            if (!res.ok) { showAdminToast(result.message || 'Nie udało się dodać kategorii.', 'error'); return; }
+            document.getElementById('newCategoryName').value = '';
+            document.getElementById('newCategoryIcon').value = '';
+            showAdminToast(`Zapisano kategorię ${name}.`);
+            await Promise.all([loadCategoriesTable(), loadProducts()]);
+        }
+
+        async function editCategory(oldName, oldIcon, oldOrder) {
+            const newName = prompt('Nowa nazwa kategorii:', oldName);
+            if (newName === null || !newName.trim()) return;
+            const icon = prompt('Ikona emoji kategorii:', oldIcon || '📦');
+            if (icon === null) return;
+            const orderRaw = prompt('Kolejność wyświetlania (liczba):', String(oldOrder ?? 100));
+            if (orderRaw === null) return;
+            const res = await fetch(`${API_URL}/categories/${encodeURIComponent(oldName)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: newName.trim(), icon: icon.trim(), sortOrder: Number(orderRaw) || 100 })
+            });
+            if (!res.ok) { showAdminToast('Nie udało się zaktualizować kategorii.', 'error'); return; }
+            showAdminToast(`Zaktualizowano kategorię ${newName.trim()}.`);
+            await Promise.all([loadCategoriesTable(), loadProducts()]);
+        }
+
+        async function deleteCategory(name, count) {
+            const msg = count > 0
+                ? `Usunąć kategorię "${name}"? ${count} produktów zostanie przeniesionych do kategorii "Inne".`
+                : `Usunąć kategorię "${name}"?`;
+            if (!confirm(msg)) return;
+            const res = await fetch(`${API_URL}/categories/${encodeURIComponent(name)}`, { method: 'DELETE' });
+            if (!res.ok) { showAdminToast('Nie udało się usunąć kategorii.', 'error'); return; }
+            showAdminToast(`Usunięto kategorię ${name}.`);
+            await Promise.all([loadCategoriesTable(), loadProducts()]);
         }
 
         async function exportProductsJson() {
@@ -1715,8 +1884,9 @@ npm start</code></pre>
                             </div>
                             <p class="small mt-2 mb-2">${escapeHtml(plugin.description || '')}</p>
                             <div class="d-flex flex-wrap gap-1 mb-1">
-                                ${plugin.bundled ? '<span class="badge bg-info text-dark">dołączona do aplikacji</span>' : ''}
+                                ${plugin.bundled ? '<span class="badge bg-info text-dark">dołączona do aplikacji</span>' : (plugin.remote ? (plugin.verified ? '<span class="badge bg-primary">zdalna · zweryfikowana</span>' : '<span class="badge bg-secondary">zdalna · społecznościowa</span>') : '<span class="badge bg-light text-dark border">lokalna</span>')}
                                 ${plugin.compatible === false ? `<span class="badge bg-danger">wymaga v${escapeHtml(plugin.minAppVersion)}</span>` : ''}
+                                ${plugin.updateAvailable ? `<span class="badge bg-warning text-dark">aktualizacja do v${escapeHtml(plugin.latestVersion)}</span>` : ''}
                                 ${(plugin.permissions || []).map(permission => `<span class="badge bg-light text-dark border">${escapeHtml(permission)}</span>`).join('')}
                             </div>
                             ${pluginConfigControls(plugin)}
@@ -1726,7 +1896,8 @@ npm start</code></pre>
                                 ? (plugin.enabled
                                     ? '<button class="btn btn-sm btn-outline-warning" onclick="disablePlugin(\'' + escapeHtml(plugin.id) + '\')">Wyłącz</button>'
                                     : '<button class="btn btn-sm btn-outline-success" onclick="enablePlugin(\'' + escapeHtml(plugin.id) + '\')">Włącz</button>')
-                                : '<button class="btn btn-sm btn-primary" onclick="installPlugin(\'' + escapeHtml(plugin.id) + '\')" ' + (plugin.compatible === false ? 'disabled' : '') + '>Zainstaluj</button>'}
+                                : `<button class="btn btn-sm btn-primary" onclick="installPlugin('${escapeHtml(plugin.id)}')" ${plugin.compatible === false ? 'disabled' : ''}>${plugin.remote && !plugin.bundled ? '⬇ Pobierz i zainstaluj' : 'Zainstaluj'}</button>`}
+                            ${plugin.updateAvailable ? `<button class="btn btn-sm btn-warning" onclick="installPlugin('${escapeHtml(plugin.id)}')">Aktualizuj do v${escapeHtml(plugin.latestVersion)}</button>` : ''}
                             ${plugin.installed && !plugin.bundled ? '<button class="btn btn-sm btn-outline-danger" onclick="uninstallPlugin(\'' + escapeHtml(plugin.id) + '\')">Odinstaluj</button>' : ''}
                             ${hasConfig ? '<button class="btn btn-sm btn-outline-secondary" onclick="savePluginConfig(\'' + escapeHtml(plugin.id) + '\')">Zapisz konfigurację</button>' : ''}
                             ${plugin.installed && plugin.enabled && plugin.launchUrl ? `<a class="btn btn-sm btn-outline-primary ms-auto" href="${escapeHtml(plugin.launchUrl)}" target="_blank" rel="noopener">Otwórz ekran ↗</a>` : ''}
@@ -1736,19 +1907,39 @@ npm start</code></pre>
             }).join('');
         }
 
-        async function loadPlugins() {
+        async function loadPlugins(forceRefresh = false) {
             const list = document.getElementById('pluginsList');
             if (!list) return;
             try {
-                const response = await fetch(`${API_URL}/plugins`);
+                const response = await fetch(`${API_URL}/plugins${forceRefresh ? '?refresh=1' : ''}`);
                 const result = await response.json();
                 pluginCatalogCache = Array.isArray(result.data) ? result.data : [];
+                const regInfo = document.getElementById('pluginRegistryInfo');
+                if (regInfo && result.registry) {
+                    regInfo.innerHTML = result.registry.offline
+                        ? `Rejestr zdalny niedostępny (tryb offline) — możesz instalować wtyczki lokalne lub z pliku <code>.zip</code>.`
+                        : `Rejestr zdalny: <code>${escapeHtml(result.registry.url)}</code> (online)`;
+                }
                 const navPlug = document.getElementById('navCountPlugins');
                 if (navPlug) navPlug.textContent = String(pluginCatalogCache.filter(p => p.installed && p.enabled).length);
                 renderPluginsCatalog();
             } catch (error) {
                 list.innerHTML = '<div class="col-12"><p class="text-danger mb-0">Nie udało się pobrać katalogu wtyczek.</p></div>';
             }
+        }
+
+        async function installPluginFromZip(input) {
+            const file = input.files?.[0];
+            input.value = '';
+            if (!file) return;
+            const fd = new FormData();
+            fd.append('package', file);
+            setPluginCatalogStatus('Instalowanie paczki ZIP…');
+            const response = await fetch(`${API_URL}/plugins/install-zip`, { method: 'POST', body: fd });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) { setPluginCatalogStatus(result.message || 'Nie udało się zainstalować paczki ZIP.', true); return; }
+            setPluginCatalogStatus(`Zainstalowano wtyczkę ${result.plugin} (v${result.version}).`);
+            await loadPlugins();
         }
 
         async function installPlugin(id) {
@@ -1935,14 +2126,22 @@ npm start</code></pre>
             document.getElementById('cardsTableBody').innerHTML = cards.map(card => {
                 const code = typeof card === 'string' ? card : card.code;
                 const label = typeof card === 'string' ? '' : (card.label || '');
-                return `<tr><td><code>${escapeHtml(code)}</code></td><td>${escapeHtml(label) || '—'}</td><td class="text-end text-nowrap"><button class="btn btn-outline-primary btn-sm" data-edit-card="${escapeHtml(code)}">Edytuj</button> <button class="btn btn-danger btn-sm" data-card-barcode="${escapeHtml(code)}">Usuń</button></td></tr>`;
+                return `<tr><td><code>${escapeHtml(code)}</code></td><td>${escapeHtml(label) || '—'}</td><td class="text-end text-nowrap"><button class="btn btn-outline-secondary btn-sm" data-reset-pin="${escapeHtml(code)}">Resetuj PIN portalu</button> <button class="btn btn-outline-primary btn-sm" data-edit-card="${escapeHtml(code)}">Edytuj</button> <button class="btn btn-danger btn-sm" data-card-barcode="${escapeHtml(code)}">Usuń</button></td></tr>`;
             }).join('');
             document.getElementById('cardsTableBody').onclick = event => {
+                const resetBtn = event.target.closest('[data-reset-pin]');
+                if (resetBtn) { resetCustomerPin(resetBtn.dataset.resetPin); return; }
                 const editButton = event.target.closest('[data-edit-card]');
                 if (editButton) { editLoyaltyCard(editButton.dataset.editCard); return; }
                 const button = event.target.closest('[data-card-barcode]');
                 if (button) deleteLoyaltyCard(button.dataset.cardBarcode);
             };
+        }
+        async function resetCustomerPin(code) {
+            if (!confirm(`Zresetować PIN konta online dla karty ${code}? Klient będzie mógł ustawić nowy PIN przy kolejnym logowaniu.`)) return;
+            const res = await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(code)}/reset-pin`, { method: 'POST' });
+            if (!res.ok) { showAdminToast('Nie udało się zresetować PIN-u.', 'error'); return; }
+            showAdminToast(`Zresetowano PIN portalu dla karty ${code}.`);
         }
         async function editLoyaltyCard(code) {
             const label = prompt('Opis karty (np. nazwa programu lojalnościowego):', '');
