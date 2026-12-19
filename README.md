@@ -1,77 +1,119 @@
 # Self Checkout Simulator
 
-A configurable self-checkout simulator for Windows and Linux. It supports a local demo or several POS clients connected to one store server. It does not connect to a retailer, payment provider, fiscal device or real inventory system.
+[![Wydanie GitHub](https://img.shields.io/github/v/release/HubsysPL/SelfCheckoutSimulator?label=wydanie&color=2563eb)](https://github.com/HubsysPL/SelfCheckoutSimulator/releases)
+[![Release CI](https://img.shields.io/github/actions/workflow/status/HubsysPL/SelfCheckoutSimulator/release.yml?label=build)](https://github.com/HubsysPL/SelfCheckoutSimulator/actions/workflows/release.yml)
+[![Licencja MIT](https://img.shields.io/badge/licencja-MIT-16a34a.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22-339933.svg)](https://nodejs.org/)
+[![Platformy](https://img.shields.io/badge/platformy-Linux%20%7C%20Windows-475569.svg)](#platformy)
+[![Zgłoś błąd](https://img.shields.io/github/issues/HubsysPL/SelfCheckoutSimulator?label=zg%C5%82o%C5%9B%20b%C5%82%C4%85d)](https://github.com/HubsysPL/SelfCheckoutSimulator/issues)
 
-## Platforms
+Konfigurowalny symulator kasy samoobsługowej dla systemów **Windows** i **Linux**. Obsługuje lokalne środowisko testowe oraz tryb wielostanowiskowy (kilka kas POS i terminali płatniczych podłączonych do jednego serwera sklepu).
 
-- Windows 10 and 11 (64-bit)
-- Linux POS client (64-bit AppImage)
-- Linux store server (64-bit Debian package, `.deb`)
+> [!NOTE]
+> Projekt jest środowiskiem demonstracyjnym i edukacyjnym — nie łączy się z prawdziwym operatorem płatniczym, drukarką fiskalną ani zewnętrznym systemem magazynowym.
 
-## Run from source
+---
 
-Requirements: Node.js 22 or newer and npm.
+## Dokumentacja projektu
+
+Wszystkie dokumenty projektu w jednym miejscu:
+
+| Dokument | Zakres |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Budowa aplikacji, podział serwer/POS, przepływ danych i bezpieczeństwo |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | Dokumentacja dla twórców wtyczek (`manifest.json`, paczki `.zip`, API, publikacja) |
+| [docs/PAYMENT_TERMINAL_EMULATOR.md](docs/PAYMENT_TERMINAL_EMULATOR.md) | Założenia i scenariusze emulatora terminala płatniczego |
+| [docs/NETWORKING.md](docs/NETWORKING.md) | Konfiguracja sieciowa, LAN oraz tunele WireGuard VPN |
+| [docs/VERSIONING.md](docs/VERSIONING.md) | Zasady wersjonowania SemVer oraz kanały **LTS** i **Beta** |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Plan rozwoju i kolejne etapy projektu |
+
+---
+
+## Platformy
+
+- **Windows 10 / 11** (64-bit, instalator NSIS)
+- **Linux — klient POS** (64-bit AppImage)
+- **Linux — serwer sklepu** (64-bit pakiet Debian `.deb`)
+
+---
+
+## Uruchomienie ze źródeł
+
+Wymagania: **Node.js 22 lub nowszy** oraz `npm`.
 
 ```sh
 npm ci
 npm start
 ```
 
-W trybie developerskim serwer i kasa działają na tym samym komputerze. VPN nie jest wtedy potrzebny; serwer domyślnie nasłuchuje tylko na `127.0.0.1`.
+W trybie deweloperskim serwer i kasa działają na tym samym komputerze (serwer domyślnie nasłuchuje wyłącznie na `127.0.0.1`):
 
-The local demo admin PIN is `1234`. Change it in **System → Bezpieczeństwo konta** before using a network setup. Cashier PINs use 4–8 digits; manager and admin PINs use 6–8 digits. PINs are stored as salted scrypt hashes. Product age checks and transactions are simulated.
+- **Kasa POS:** `http://127.0.0.1:3000/pos`
+- **Panel administratora:** `http://127.0.0.1:3000/admin`
+- **Osobny terminal płatniczy:** `http://127.0.0.1:3000/terminal?posId=POS-01`
+- **Panel Klienta (po włączeniu wtyczki `customer-portal`):** `http://127.0.0.1:3000/klient`
 
-## One store with several POS terminals
+Domyślny demonstracyjny PIN administratora to `1234`. Przed udostępnieniem panelu w sieci zmień go w nagłówku panelu (**🔑 Zmień PIN**) lub ustaw `INITIAL_ADMIN_PIN` przy pierwszym starcie. PIN kasjera ma 4–8 cyfr, a kierownika/administratora 6–8 cyfr (PIN-y są przechowywane jako solone hashe `scrypt`).
 
-Docelowo uruchom serwer sklepu na osobnym komputerze lub VM. Każda kasa oraz komputer administratora łączą się z nim przez własny peer WireGuard. `APP_HOST` wskazuje adres WireGuard serwera, a każda kasa ma własny `POS_ID`.
+---
 
-For a separate Linux store server, install the `self-checkout-server_<version>_amd64.deb` release package. It includes the Node.js 26 LTS runtime, runs as a system service, keeps program files under `/usr/lib/self-checkout-server`, configuration in `/etc/self-checkout-server/server.env`, and persistent store data in `/var/lib/self-checkout-server/data`.
+## Główne funkcje i moduły
 
-After installing the package, edit the service configuration to select the server interface and set a private initial admin PIN, then restart the service:
+- **Kasa samoobsługowa POS (`/pos`)** — skanowanie kodów kreskowych (lub ręczne wpisanie EAN-13), produkty na wagę, promocje (w tym tylko z Kartą Klienta), weryfikacja wieku (PIN pracownika), blokada kasy podczas interwencji/pomocy, opcjonalny NIP nabywcy, stawki VAT `0% / 5% / 8% / 23%` i niefiskalny e-paragon z kodem kreskowym Code 39.
+- **Panel administratora (`/admin`)** — zarządzanie produktami (w tym import/eksport CSV/JSON) i **kategoriami** (ikony, kolejność, zmiana nazwy), promocjami, kartami lojalnościowymi, jednostkami reklamowymi, pracownikami, stanowiskami POS, terminalami płatniczymi, repozytorium transakcji (KPI dnia, podgląd/druk paragonu) i raportami dobowymi.
+- **Osobny emulator terminala płatniczego `hubpay Desk/700` (`/terminal`)** — uruchamiany w osobnym oknie/na osobnym ekranie i komunikujący się na żywo z kasą POS:
+  - obsługa płatności **kartą** (zbliżeniowo NFC i chip + PIN powyżej progu kwotowego) oraz **BLIK** (wpisywanie 6-cyfrowego kodu na klawiaturze 4×4 terminala),
+  - podgląd skanowanego koszyka na żywo oraz wyświetlanie reklam w trybie wolnym,
+  - zdalna aktualizacja oprogramowania z Panelu Admina, ikony statusu sieci/zasilania i ekran startowy z easter eggiem.
+- **Katalog Wtyczek + Panel Klienta (`/klient`)** — obsługa wtyczek lokalnych, wgrywanych z paczek `.zip` oraz pobieranych ze zdalnego rejestru (`registry.json` z weryfikacją `sha256`). Opcjonalna wtyczka `customer-portal` udostępnia klientom logowanie numerem Karty Klienta, historię e-paragonów, podsumowanie oszczędności i cyfrową kartę z kodem kreskowym.
+- **Nagłośnienia i komunikaty głosowe** (`announcements.js`) — cykliczne komunikaty sklepowe i komunikaty zdarzeń kasy (skanowanie, płatność, wezwanie pomocy, bramka wyjściowa) oraz natychmiastowe nadawanie z panelu. Własne nagrania `.wav` / `.mp3` można wgrać w panelu lub wygenerować np. na [ttsmaker.com/pl](https://ttsmaker.com/pl).
+- **Klawiatura ekranowa i dźwięki UI** (`on-screen-keyboard.js`) — wspólna klawiatura dotykowa dla pól PIN/EAN/NIP oraz krótkie sygnały dźwiękowe w Web Audio.
+
+---
+
+## Wdrożenie sieciowe (wiele kas + serwer sklepu)
+
+Docelowo serwer sklepu uruchamia się na osobnym komputerze lub maszynie wirtualnej, a kasy POS oraz stanowisko administratora łączą się z nim po sieci LAN lub przez tunele **WireGuard VPN** (szczegóły w [docs/NETWORKING.md](docs/NETWORKING.md)).
+
+### Instalacja serwera z pakietu `.deb` (Linux)
+
+Pakiet `self-checkout-server_<wersja>_amd64.deb` z [GitHub Releases](https://github.com/HubsysPL/SelfCheckoutSimulator/releases) zawiera środowisko Node.js 26 LTS, działa jako usługa systemowa `self-checkout-server`, trzyma pliki programu w `/usr/lib/self-checkout-server`, konfigurację w `/etc/self-checkout-server/server.env`, a dane sklepu w `/var/lib/self-checkout-server/data`.
 
 ```sh
 sudoedit /etc/self-checkout-server/server.env
 sudo systemctl restart self-checkout-server
 ```
 
-For a WireGuard server address, set `APP_HOST` to that tunnel address. `APP_HOST=0.0.0.0` is also available when access should be allowed on multiple interfaces; restrict the port with the host firewall and VPN configuration.
-
-### Dostęp do panelu z zaufanej sieci LAN
-
-Domyślnie serwer słucha tylko na `127.0.0.1`, więc panel nie jest osiągalny z innego PC. Aby udostępnić go w zaufanej sieci, ustaw interfejs i ogranicz port do zakresu LAN na zaporze serwera:
+### Przykładowa konfiguracja LAN / WireGuard
 
 ```sh
-sudoedit /etc/self-checkout-server/server.env
-# APP_HOST=0.0.0.0
-# APP_PORT=3000
-# INITIAL_ADMIN_PIN=123456   # tylko przed pierwszym uruchomieniem w trybie sieciowym
+# /etc/self-checkout-server/server.env
+APP_HOST=0.0.0.0           # lub adres tunelu WireGuard, np. 10.77.0.1
+APP_PORT=3000
+STORE_ID=STORE-01
+INITIAL_ADMIN_PIN=123456   # używane tylko przy pierwszym starcie czystej bazy
+```
 
+Ogranicz dostęp do portu `3000` na zaporze do zaufanej podsieci LAN lub interfejsu WireGuard:
+
+```sh
 # ufw
 sudo ufw allow from 192.168.100.0/24 to any port 3000 proto tcp comment 'Self Checkout Simulator'
 
-# alternatywnie firewalld
+# firewalld
 sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.100.0/24" port port="3000" protocol="tcp" accept'
 sudo firewall-cmd --reload
-
-sudo systemctl restart self-checkout-server
-curl http://192.168.100.50:3000/api/system/status
 ```
 
-Panel otwierasz pod `http://192.168.100.50:3000/admin`. Podmień przykładowy CIDR i adres serwera na własne. Jeśli dane sklepu już istnieją, zamiast `INITIAL_ADMIN_PIN` zmień demonstracyjny PIN w **System → Bezpieczeństwo konta** przed udostępnieniem panelu. Nie wystawiaj portu `3000` na internet; do produkcji użyj VPN lub HTTPS z reverse proxy.
+### Uruchomienie kolejnej kasy POS ze źródeł
 
-Run directly from source for development:
+Linux:
 
 ```sh
-APP_HOST=10.77.0.1 APP_PORT=3000 STORE_ID=STORE-01 INITIAL_ADMIN_PIN=654321 node server.js
+SERVER_URL=http://10.77.0.1:3000 POS_ID=POS-02 npm start
 ```
 
-Linux POS example:
-
-```sh
-SERVER_URL=http://10.77.0.1:3000 POS_ID=POS-01 npm start
-```
-
-Windows PowerShell POS example:
+Windows (PowerShell):
 
 ```powershell
 $env:SERVER_URL = "http://10.77.0.1:3000"
@@ -79,65 +121,40 @@ $env:POS_ID = "POS-02"
 npm start
 ```
 
-Create a separate WireGuard peer and tunnel address for each POS and the administrator. The store server should accept the app's TCP port only from the VPN interface; expose only the VPN endpoint on the router/firewall. WireGuard peers use public keys and allowed tunnel addresses to define which devices can reach the server. See the [official WireGuard quick start](https://www.wireguard.com/quickstart/). For production, also put the server behind HTTPS and configure `APP_SECURE_COOKIE=true`.
+> [!IMPORTANT]
+> Tryb sieciowy opiera się na jednym serwerze Node.js i plikach JSON — w środowisku produkcyjnym/testowym w sieci chroń go zaporą lub VPN-em WireGuard oraz reverse proxy HTTPS (`APP_SECURE_COOKIE=true`).
 
-Each product can require an age check. A worker confirms it with their own PIN; the approval is tied to that POS and product and recorded with the transaction. The optional buyer NIP appears on the simulated receipt. Daily reports are generated at `REPORT_GENERATE_AT` (default `23:59`, `REPORT_TIMEZONE` defaults to `Europe/Warsaw`) and can also be viewed/exported from the manager panel.
+---
 
-Products can use VAT rates of 0%, 5%, 8% or 23%. The store's default rate applies to new products; it can be changed per product. The simulated receipt groups net value, VAT and gross value by rate. This is a training/demo calculation and does not make the receipt a fiscal document.
+## Budowanie paczek, wydania i aktualizacje
 
-To run another POS, start a separate app instance with the same `SERVER_URL` and a unique `POS_ID` (for example `POS-02`). Each terminal reports its own status to the admin panel. In an installed AppImage, use the desktop entry created by your Linux desktop environment so it can display the bundled app icon.
-
-Admin PIN login is enforced by the API with role checks and a per-IP attempt limit. The bundled demo PIN is intended for local testing only. When the server binds to a network address, the first startup requires `INITIAL_ADMIN_PIN` to replace it.
-
-The network mode is still a portfolio prototype: it currently uses a single Node.js server and JSON files, not a production database or offline POS synchronization. Keep it on a controlled VPN while it is being developed.
-
-## Moduły demonstracyjne
-
-Symulator jest sam w sobie środowiskiem testowym. Opcjonalne moduły włączone są
-w panelu administratora (**Ustawienia** / **Nagłośnienia**) i nie wymagają niczego
-poza aplikacją:
-
-- **Emulator terminala płatniczego** (`payment-terminal.js`) — dodatkowy ekran
-  „Terminal płatniczy (symulator)” w kasie, z scenariuszami: akceptacja, odrzucenie,
-  błąd techniczny, brak odpowiedzi i anulowanie. Odrzucenie, anulowanie i błąd **nie
-  tworzą** transakcji. Moduł jest w pełni lokalny — nie komunikuje się z żadnym
-  operatorem ani urządzeniem i nie używa nazw ani logotypów firm. Plan wdrożenia:
-  [docs/PAYMENT_TERMINAL_EMULATOR.md](docs/PAYMENT_TERMINAL_EMULATOR.md).
-- **Nagłośnienia i komunikaty głosowe** (`announcements.js`) — cykliczne komunikaty sklepu
-  (np. „kierownik sklepu proszony na linię kas”) oraz komunikaty zdarzeń kasy (skanowanie,
-  płatność, bramka wyjściowa). Własne nagrania `.wav` / `.mp3` można wgrać w panelu
-  administratora lub wygenerować za pomocą syntezatora mowy, np. [TTSMaker](https://ttsmaker.com/pl).
-- **Klawiatura ekranowa** (`on-screen-keyboard.js`) — wspólny numpad modalny dla pól
-  dotykowych: NIP nabywcy, PIN pracownika przy weryfikacji wieku i PIN systemowy.
-- **Centralne repozytorium transakcji** — serwer przechowuje wszystkie paragony ze
-  wszystkich kas (z kodem paragonu), a panel administratora pokazuje listę z filtrami
-  (kasa, zakres dat, kod paragonu), sumą, eksportem CSV i szczegółami transakcji.
-  To źródło danych dla przyszłych e-paragonów.
-- **Dźwięki interfejsu** — krótkie sygnały (klikanie klawisza, wybór opcji)
-  generowane w Web Audio, z przełącznikiem w Ustawieniach.
-
-## Build locally
+Lokalna budowa instalatora dla bieżącego systemu:
 
 ```sh
 npm run dist
 ```
 
-Build output is written to `dist/`. Windows builds need to be produced on Windows and Linux builds on Linux. GitHub Releases also attach a separate `.deb` for the store server.
+Gotowe paczki trafiają do katalogu `dist/`. Zasady wersjonowania (SemVer, kanały **LTS** i **Beta**) są opisane w [docs/VERSIONING.md](docs/VERSIONING.md), a gotowe wydania publikowane są w [GitHub Releases](https://github.com/HubsysPL/SelfCheckoutSimulator/releases).
 
-## Releases and in-app updates
+---
 
-Update the version in `package.json` and `package-lock.json`, then create and push a matching version tag such as `v1.0.1`. GitHub Actions builds the Windows installer, Linux POS AppImage, and standalone Linux server `.deb`, then attaches them and their update metadata to a GitHub Release. Updates are not downloaded in the background. An administrator can start a rollout for online POS terminals; each terminal finishes its active sale, shows the service/update stages and download percentage, then restarts and reports its status to the admin panel.
+## Zgłaszanie błędów i propozycji
 
-The application data and uploaded images are stored separately from installed program files. Bootstrap is bundled locally, so the admin panel works offline. Optional third-party modules and a plugin catalog are a future extension; the current version does not install plugins.
+Znalazłeś błąd, problem z działaniem lub masz pomysł na nową funkcję/wtyczkę?
 
-### Aktualizacja serwera z panelu
+👉 **Zgłoś problem na GitHubie:** [HubsysPL/SelfCheckoutSimulator/issues](https://github.com/HubsysPL/SelfCheckoutSimulator/issues)
 
-Serwer zainstalowany pakietem `.deb` działa niezależnie od AppImage kasy jako usługa `self-checkout-server`. W **System → Aktualizacja serwera sklepu** panel wstrzymuje nowe transakcje, czeka na zakończenie aktywnych paragonów, a następnie zleca instalację oficjalnego pakietu przez osobną usługę systemową. Serwer API działa jako użytkownik bez uprawnień administratora; usługa aktualizująca pobiera tylko pakiet o oczekiwanej nazwie z wydania GitHub i weryfikuje jego SHA-256 przed instalacją. Pliki konfiguracyjne i dane sklepu pozostają poza katalogiem programu.
+W zgłoszeniu warto podać:
+1. Wersję aplikacji lub serwera (np. `v1.2.0`) i system operacyjny (Windows / Linux `.deb` / AppImage / źródła).
+2. Krótkie kroki do odtworzenia problemu (np. na `/pos`, `/terminal` lub `/admin`).
+3. Zrzut ekranu lub komunikat błędu z konsoli / logów usługi (`journalctl -u self-checkout-server`).
 
-Pierwsze wdrożenie serwera wymaga jednorazowej instalacji `.deb` z uprawnieniami administratora. Po niej kolejne aktualizacje są uruchamiane z panelu. Aktualizacja AppImage POS pozostaje osobnym procesem.
+---
 
-## License
+## Autor i licencja
 
-MIT. See [LICENSE](LICENSE).
+- **Autor i rozwój:** **Łukasz Skowroński** — [lukaszskowronski.pl](https://lukaszskowronski.pl)
+- **Kod źródłowy:** [github.com/HubsysPL/SelfCheckoutSimulator](https://github.com/HubsysPL/SelfCheckoutSimulator)
+- **Licencja:** [MIT](LICENSE)
 
-The admin panel includes Bootstrap under its MIT license; see [third-party notices](assets/vendor/THIRD_PARTY_NOTICES.md).
+Panel administratora korzysta lokalnie z biblioteki Bootstrap na licencji MIT — szczegóły w [assets/vendor/THIRD_PARTY_NOTICES.md](assets/vendor/THIRD_PARTY_NOTICES.md).

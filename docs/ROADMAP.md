@@ -29,7 +29,7 @@ Panel administracyjny ma zarządzać wieloma kasami, pokazywać ich dostępnoś�
 - Kupony i promocje są częścią konfigurowalnego katalogu symulatora.
 - Komunikaty głosowe mają osobne nagrania oraz konfigurację zdarzenia, które je odtwarza.
 - E-paragony można rozważyć później jako eksport lub lokalny plik; wysyłka wymagałaby osobnego, konfigurowalnego kanału.
-- Moduł nagłośnień: muzyka w tle generowana proceduralnie (wariant do pory dnia i okazji: święta, Nowy Rok, Wielkanoc, Halloween, Walentynki, 1 września, Mikołajki) oraz cykliczne komunikaty (np. kierownik proszony na linię kas, informacja o promocji, zbliżające się zamknięcie). Własne nagrania administrator wgrywa w panelu admina.
+- Moduł nagłośnień: cykliczne komunikaty sklepu (np. kierownik proszony na linię kas, informacja o promocji, zbliżające się zamknięcie) oraz natychmiastowe nadawanie na kasach. Własne nagrania administrator wgrywa w panelu admina.
 - Serwer jest centralnym repozytorium transakcji ze wszystkich kas: zapisuje kod paragonu, pozycje, NIP nabywcy i rozbicie VAT, a panel administratora udostępnia listę transakcji z filtrami (kasa, zakres dat, kod paragonu), eksportem CSV i szczegółami. To źródło danych dla przyszłych e-paragonów.
 
 ## Moduły dodatkowe i wtyczki — etap późniejszy
