@@ -238,6 +238,8 @@ test('release smoke: core server features and authorization', async () => {
     assert.ok(terminalPlugin, 'payment terminal plugin is in the catalog');
     assert.equal(terminalPlugin.bundled, true, 'terminal plugin is bundled with the app');
     assert.ok(terminalPlugin.entry, 'terminal plugin declares an entry point');
+    assert.equal(terminalPlugin.screenshots?.length, 4, 'terminal plugin declares 4 screenshots');
+    assert.equal((await request(terminalPlugin.screenshots[0].url)).status, 200, 'terminal plugin screenshot asset is served');
     for (const feature of ['loadPlugins', 'installPlugin', 'enablePlugin', 'disablePlugin', 'savePluginConfig']) {
         assert.ok(adminMarkupNetwork.includes(feature), `admin panel includes ${feature}`);
     }

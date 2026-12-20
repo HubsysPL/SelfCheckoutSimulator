@@ -14,6 +14,24 @@
     "settings:read",
     "transaction:read"
   ],
+  "screenshots": [
+    {
+      "url": "screenshots/idle.png",
+      "caption": "Tryb wolny z reklamą i statusem połączenia"
+    },
+    {
+      "url": "screenshots/cart.png",
+      "caption": "Podgląd koszyka na żywo i reklamy podczas zakupów"
+    },
+    {
+      "url": "screenshots/card.png",
+      "caption": "Wybór płatności zbliżeniowej, chip lub BLIK"
+    },
+    {
+      "url": "screenshots/pin.png",
+      "caption": "Wprowadzanie kodu PIN na klawiaturze terminala"
+    }
+  ],
   "config": {
     "mode": {
       "type": "enum",

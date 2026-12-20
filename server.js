@@ -1857,6 +1857,15 @@ app.get('/api/plugins/:id/assets/*assetPath', async (req, res) => {
     }
     res.status(404).end();
 });
+app.get('/plugins/:id/app', async (req, res) => {
+    const pluginId = String(req.params.id || '');
+    if (!/^[a-z0-9-]+$/.test(pluginId)) return res.status(400).send('Nieprawidłowy identyfikator wtyczki.');
+    if (!await isPluginEnabled(pluginId)) return res.status(404).send('Wtyczka nie jest zainstalowana lub włączona.');
+    const manifest = await readPluginManifest(pluginId);
+    const perms = Array.isArray(manifest?.permissions) ? manifest.permissions : [];
+    if (!perms.includes('routes:register')) return res.status(403).send('Wtyczka nie deklaruje uprawnienia routes:register.');
+    await serveFile(res, path.join(PLUGIN_INSTALLED_DIR, pluginId, 'public', 'index.html'), 'text/html');
+});
 app.post('/api/plugins/install-zip', requireAdmin, pluginZipUpload.single('package'), async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, message: 'Wybierz paczkę wtyczki (.zip).' });
     await installPluginFromZipBuffer(req.file.buffer, '', req, res);
