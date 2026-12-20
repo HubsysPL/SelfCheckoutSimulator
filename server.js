@@ -1314,11 +1314,40 @@ app.delete('/api/loyalty-cards/:barcode', requireAdmin, async (req, res) => {
     res.json({ success: true });
 });
 app.post('/api/loyalty-cards/:barcode/reset-pin', requireAdmin, async (req, res) => {
-    const accounts = await readJson('customerAccounts.json');
-    const filtered = Array.isArray(accounts) ? accounts.filter(acc => acc.cardCode !== req.params.barcode) : [];
-    await writeJson('customerAccounts.json', filtered);
-    await recordAudit('customer_pin_reset', req, { cardCode: req.params.barcode });
-    res.json({ success: true });
+    const cardCode = String(req.params.barcode || '').trim();
+    const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
+    const card = cards.find(c => c.code === cardCode);
+    if (!card) return res.status(404).json({ success: false, message: 'Nie znaleziono karty.' });
+
+    const mode = ['manual', 'generate', 'clear'].includes(req.body?.mode) ? req.body.mode : 'clear';
+    const rawAccounts = await readJson('customerAccounts.json');
+    const list = Array.isArray(rawAccounts) ? rawAccounts : [];
+
+    if (mode === 'clear') {
+        await writeJson('customerAccounts.json', list.filter(acc => acc.cardCode !== cardCode));
+        await recordAudit('customer_pin_reset', req, { cardCode, mode });
+        return res.json({ success: true, mode });
+    }
+
+    const newPin = mode === 'generate'
+        ? String(crypto.randomInt(100000, 999999))
+        : String(req.body?.pin || '').trim();
+    if (!/^\d{4,8}$/.test(newPin)) {
+        return res.status(400).json({ success: false, message: 'PIN musi mieć 4–8 cyfr.' });
+    }
+    const idx = list.findIndex(acc => acc.cardCode === cardCode);
+    const updated = {
+        cardCode,
+        name: (idx > -1 ? list[idx].name : '') || card.label || 'Klient',
+        pinHash: pinHash(newPin),
+        createdAt: idx > -1 ? list[idx].createdAt : new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+    };
+    if (idx > -1) list[idx] = updated;
+    else list.push(updated);
+    await writeJson('customerAccounts.json', list);
+    await recordAudit('customer_pin_set', req, { cardCode, mode });
+    res.json({ success: true, mode, pin: newPin });
 });
 
 // --- CUSTOMER PORTAL API (wtyczka customer-portal) ---
@@ -1356,7 +1385,19 @@ function setCustomerSessionCookie(res, token) {
     res.setHeader('Set-Cookie', `${CUSTOMER_SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/`);
 }
 
+async function isCustomerSelfRegistrationAllowed() {
+    const state = await readPluginState();
+    return state['customer-portal']?.config?.allowSelfRegistration !== false;
+}
+
+app.get('/api/customer/config', requireCustomerPlugin, async (req, res) => {
+    res.json({ success: true, allowSelfRegistration: await isCustomerSelfRegistrationAllowed() });
+});
+
 app.post('/api/customer/register', requireCustomerPlugin, async (req, res) => {
+    if (!await isCustomerSelfRegistrationAllowed()) {
+        return res.status(403).json({ success: false, message: 'Samodzielna rejestracja PIN-u jest wyłączona — poproś obsługę sklepu o ustawienie PIN-u.' });
+    }
     const cardCode = String(req.body?.cardCode || '').trim();
     const pin = String(req.body?.pin || '').trim();
     const name = String(req.body?.name || '').trim().slice(0, 60);

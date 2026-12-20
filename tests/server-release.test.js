@@ -271,6 +271,50 @@ test('release smoke: core server features and authorization', async () => {
     const custReceipts = await json('/api/customer/receipts', { cookie: custCookie });
     assert.equal(custReceipts.response.status, 200, 'customer can fetch own e-receipts');
     assert.ok(Array.isArray(custReceipts.data.data), 'e-receipts endpoint returns a list');
+
+    // HUB-400: blokada samodzielnej rejestracji PIN-u + tryby resetu PIN-u przez admina.
+    const cfgPatch = await json('/api/plugins/customer-portal/config', {
+        method: 'PATCH',
+        cookie: admin.cookie,
+        body: { allowSelfRegistration: false }
+    });
+    assert.equal(cfgPatch.response.status, 200, 'admin can disable customer self-registration');
+    const custCfg = await json('/api/customer/config');
+    assert.equal(custCfg.data.allowSelfRegistration, false, 'customer config reflects disabled self-registration');
+    await json('/api/loyalty-cards', { method: 'POST', cookie: admin.cookie, body: { barcode: 'CUST-1002', label: 'Klient bez rejestracji' } });
+    const blockedReg = await request('/api/customer/register', {
+        method: 'POST',
+        body: { cardCode: 'CUST-1002', pin: '1234', name: 'Marek' }
+    });
+    assert.equal(blockedReg.status, 403, 'customer self-registration is blocked when allowSelfRegistration is false');
+
+    const genReset = await json('/api/loyalty-cards/CUST-1001/reset-pin', {
+        method: 'POST',
+        cookie: admin.cookie,
+        body: { mode: 'generate' }
+    });
+    assert.equal(genReset.response.status, 200, 'admin can generate a new random PIN');
+    assert.match(String(genReset.data.pin || ''), /^\d{6}$/, 'generated PIN is 6 digits');
+    const loginGen = await request('/api/customer/login', {
+        method: 'POST',
+        body: { cardCode: 'CUST-1001', pin: genReset.data.pin }
+    });
+    assert.equal(loginGen.status, 200, 'customer can log in using generated PIN');
+
+    const manualReset = await json('/api/loyalty-cards/CUST-1001/reset-pin', {
+        method: 'POST',
+        cookie: admin.cookie,
+        body: { mode: 'manual', pin: '887766' }
+    });
+    assert.equal(manualReset.response.status, 200, 'admin can set a manual PIN');
+    assert.equal(manualReset.data.pin, '887766', 'manual reset echoes assigned PIN');
+    const loginManual = await request('/api/customer/login', {
+        method: 'POST',
+        body: { cardCode: 'CUST-1001', pin: '887766' }
+    });
+    assert.equal(loginManual.status, 200, 'customer can log in using manually assigned PIN');
+
+    await json('/api/loyalty-cards/CUST-1002', { method: 'DELETE', cookie: admin.cookie });
     await json('/api/plugins/customer-portal', { method: 'DELETE', cookie: admin.cookie });
     await json('/api/loyalty-cards/CUST-1001', { method: 'DELETE', cookie: admin.cookie });
     assert.equal((await request('/klient')).status, 404, 'customer portal returns 404 after uninstall');

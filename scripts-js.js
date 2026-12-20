@@ -669,7 +669,8 @@ function showStartScreen() {
         buyerNipDraft = '';
         updateDisplay();
         document.getElementById('productsList').innerHTML = '';
-        loadSettings(); 
+        loadSettings();
+        renderCategories();
     }
 }
 
@@ -1009,6 +1010,14 @@ function submitBarcodeEntry() {
     scanBarcode();
 }
 
+let catalogCategories = [];
+let catalogCategoryPage = 0;
+const CATEGORIES_PER_PAGE = 5;
+let catalogProducts = [];
+let catalogProductPage = 0;
+const PRODUCTS_PER_PAGE = 9;
+let activeCategoryName = '';
+
 async function renderCategories() {
     const grid = document.getElementById('categoriesGrid');
     if (!grid) return;
@@ -1024,67 +1033,128 @@ async function renderCategories() {
         const ordered = managedCats.length
             ? managedCats.filter(c => productCatNames.has(c.name) || c.productCount > 0)
             : [...productCatNames].sort().map(name => ({ name, icon: categoryIcon(name) }));
-        const tiles = ordered.map(c => `
-            <button class="category-btn" onclick="showCategory('${escapeHtml(c.name).replace(/'/g, "\\'")}')">
-                <span class="category-icon">${escapeHtml(c.icon || categoryIcon(c.name))}</span>
-                <span>${escapeHtml(c.name)}</span>
-            </button>`).join('');
-        grid.innerHTML = tiles + `
-            <button class="category-btn" onclick="showCategory('__all__')">
-                <span class="category-icon">🧾</span>
-                <span>Wszystkie produkty</span>
-            </button>`;
+        catalogCategories = [
+            ...ordered,
+            { name: '__all__', label: 'Wszystkie produkty', icon: '🧾' }
+        ];
+        if (catalogCategoryPage * CATEGORIES_PER_PAGE >= catalogCategories.length) catalogCategoryPage = 0;
+        renderCategoryPage();
     } catch (error) {
         grid.innerHTML = '<span class="text-muted">Nie udało się pobrać kategorii.</span>';
     }
 }
 
+function renderCategoryPage() {
+    const grid = document.getElementById('categoriesGrid');
+    if (!grid) return;
+    const totalPages = Math.max(1, Math.ceil(catalogCategories.length / CATEGORIES_PER_PAGE));
+    const page = Math.max(0, Math.min(catalogCategoryPage, totalPages - 1));
+    catalogCategoryPage = page;
+    const slice = catalogCategories.slice(page * CATEGORIES_PER_PAGE, (page + 1) * CATEGORIES_PER_PAGE);
+    const tiles = slice.map(c => {
+        const isAll = c.name === '__all__';
+        const label = c.label || c.name;
+        const active = activeCategoryName === c.name ? 'active' : '';
+        return `
+            <button class="category-btn ${active}" onclick="showCategory('${escapeHtml(c.name).replace(/'/g, "\\'")}')">
+                <span class="category-icon">${escapeHtml(c.icon || categoryIcon(c.name))}</span>
+                <span>${escapeHtml(label)}</span>
+            </button>`;
+    }).join('');
+
+    const pager = totalPages > 1 ? `
+        <div class="pos-cat-pager">
+            <button type="button" class="pos-pager-btn" onclick="changeCategoryPage(-1)" ${page === 0 ? 'disabled' : ''}>‹</button>
+            <span class="pos-pager-info">Kategorie ${page + 1}/${totalPages}</span>
+            <button type="button" class="pos-pager-btn" onclick="changeCategoryPage(1)" ${page >= totalPages - 1 ? 'disabled' : ''}>›</button>
+        </div>` : '';
+    grid.innerHTML = `<div class="categories-row">${tiles}</div>${pager}`;
+}
+
+function changeCategoryPage(delta) {
+    const totalPages = Math.max(1, Math.ceil(catalogCategories.length / CATEGORIES_PER_PAGE));
+    catalogCategoryPage = Math.max(0, Math.min(totalPages - 1, catalogCategoryPage + delta));
+    renderCategoryPage();
+}
+
 async function showCategory(category) {
     try {
+        activeCategoryName = category;
+        renderCategoryPage();
         const res = await fetch(`${API_URL}/products`);
         const all = await res.json();
-        const filtered = category === '__all__' ? all : all.filter(p => p.category === category);
-        
-        const categoryEmojis = {
-            'pieczywo': '🍞',
-            'nabial': '🥛',
-            'owoce': '🍎',
-            'warzywa': '🥕',
-            'mieso': '🥩',
-            'inne': '📦'
-        };
-
-        const list = document.getElementById('productsList');
-        list.innerHTML = `
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; width: 100%;">
-                ${filtered.map((p, index) => {
-                    const imgHtml = p.imagePath ? 
-                        `<img src="${window.location.origin}${escapeHtml(p.imagePath)}" class="product-image">` : 
-                        `<div class="product-image-placeholder">${categoryEmojis[p.category] || '📦'}</div>`;
-                    const promotionActive = p.promotionPrice && (!p.cardOnly || cart.hasLoyaltyCard);
-                    const shownPrice = promotionActive ? Number(p.promotionPrice) : Number(p.price);
-                    
-                    return `
-                        <div class="product-card" data-product-index="${index}">
-                            ${imgHtml}
-                            <div class="product-name">${escapeHtml(p.name)}</div>
-                            <div class="product-price">${shownPrice.toFixed(2)} zł${p.weight ? '/kg' : ''}</div>
-                            ${promotionActive ? `<div class="small text-success">Promocja · było ${Number(p.price).toFixed(2)} zł${p.weight ? '/kg' : ''}</div>` : ''}
-                            ${p.cardOnly && !cart.hasLoyaltyCard ? '<div class="small text-muted">Cena promocyjna po zeskanowaniu karty</div>' : ''}
-                        </div>
-                    `;
-                }).join('')}
-            </div>
-        `;
-        list.onclick = event => {
-            const card = event.target.closest('[data-product-index]');
-            const product = card && filtered[Number(card.dataset.productIndex)];
-            if (product) addToCart(product, 1);
-        };
+        catalogProducts = category === '__all__' ? all : all.filter(p => p.category === category);
+        catalogProductPage = 0;
+        renderProductPage();
     } catch (e) {
         showAlert('Błąd kategorii', 'error');
     }
 }
+
+function renderProductPage() {
+    const list = document.getElementById('productsList');
+    if (!list) return;
+    if (!catalogProducts.length) {
+        list.innerHTML = '<div class="text-muted" style="padding:20px;text-align:center;">Brak produktów w tej kategorii.</div>';
+        return;
+    }
+    const totalPages = Math.max(1, Math.ceil(catalogProducts.length / PRODUCTS_PER_PAGE));
+    const page = Math.max(0, Math.min(catalogProductPage, totalPages - 1));
+    catalogProductPage = page;
+    const startIdx = page * PRODUCTS_PER_PAGE;
+    const slice = catalogProducts.slice(startIdx, startIdx + PRODUCTS_PER_PAGE);
+
+    const cardsHtml = slice.map((p, i) => {
+        const globalIndex = startIdx + i;
+        const imgHtml = p.imagePath
+            ? `<img src="${window.location.origin}${escapeHtml(p.imagePath)}" class="product-image">`
+            : `<div class="product-image-placeholder">${escapeHtml(categoryIcon(p.category))}</div>`;
+        const promotionActive = p.promotionPrice && (!p.cardOnly || cart.hasLoyaltyCard);
+        const shownPrice = promotionActive ? Number(p.promotionPrice) : Number(p.price);
+        return `
+            <div class="product-card" data-product-index="${globalIndex}">
+                ${imgHtml}
+                <div class="product-name">${escapeHtml(p.name)}</div>
+                <div class="product-price">${shownPrice.toFixed(2)} zł${p.weight ? '/kg' : ''}</div>
+                ${promotionActive ? `<div class="small text-success">Promocja · było ${Number(p.price).toFixed(2)} zł${p.weight ? '/kg' : ''}</div>` : ''}
+                ${p.cardOnly && !cart.hasLoyaltyCard ? '<div class="small text-muted">Cena promocyjna po zeskanowaniu karty</div>' : ''}
+            </div>`;
+    }).join('');
+
+    const pagerHtml = totalPages > 1 ? `
+        <div class="pos-products-pager">
+            <button type="button" class="pos-pager-btn" onclick="changeProductPage(-1)" ${page === 0 ? 'disabled' : ''}>‹ Poprzednia</button>
+            <span class="pos-pager-info">Ekran ${page + 1} z ${totalPages} (${catalogProducts.length} poz.)</span>
+            <button type="button" class="pos-pager-btn" onclick="changeProductPage(1)" ${page >= totalPages - 1 ? 'disabled' : ''}>Następna ›</button>
+        </div>` : '';
+
+    list.innerHTML = `<div class="products-page-grid">${cardsHtml}</div>${pagerHtml}`;
+    list.onclick = event => {
+        const card = event.target.closest('[data-product-index]');
+        const product = card && catalogProducts[Number(card.dataset.productIndex)];
+        if (product) addToCart(product, 1);
+    };
+}
+
+function changeProductPage(delta) {
+    const totalPages = Math.max(1, Math.ceil(catalogProducts.length / PRODUCTS_PER_PAGE));
+    catalogProductPage = Math.max(0, Math.min(totalPages - 1, catalogProductPage + delta));
+    renderProductPage();
+}
+
+// Obsługa gestu przesunięcia w bok (swipe) na liście produktów
+(() => {
+    const list = document.getElementById('productsList');
+    if (!list) return;
+    let touchStartX = 0;
+    list.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+    list.addEventListener('touchend', e => {
+        const delta = e.changedTouches[0].screenX - touchStartX;
+        if (Math.abs(delta) > 55 && catalogProducts.length > PRODUCTS_PER_PAGE) {
+            changeProductPage(delta < 0 ? 1 : -1);
+        }
+    }, { passive: true });
+})();
 
 // --- Modals ---
 

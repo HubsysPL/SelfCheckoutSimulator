@@ -77,10 +77,11 @@
         <div id="authSection" class="row justify-content-center">
             <div class="col-md-5">
                 <div class="portal-card p-4">
-                    <ul class="nav nav-pills nav-fill mb-3" role="tablist">
+                    <ul class="nav nav-pills nav-fill mb-3" role="tablist" id="authTabs">
                         <li class="nav-item"><button class="nav-link active" id="tabLogin" onclick="switchAuthMode('login')">Logowanie</button></li>
                         <li class="nav-item"><button class="nav-link" id="tabRegister" onclick="switchAuthMode('register')">Pierwsze logowanie</button></li>
                     </ul>
+                    <div id="selfRegDisabledNote" class="small text-muted mb-2 d-none">PIN dla Karty Klienta nadaje obsługa sklepu.</div>
                     <div id="authAlert" class="alert d-none py-2 small" role="alert"></div>
                     <form id="authForm" onsubmit="submitAuth(event)">
                         <div class="mb-3">
@@ -341,6 +342,20 @@
             bootstrap.Modal.getOrCreateInstance(document.getElementById('receiptModal')).show();
         }
 
+        async function loadConfig() {
+            try {
+                const res = await fetch('/api/customer/config');
+                if (!res.ok) return;
+                const cfg = await res.json();
+                if (cfg.allowSelfRegistration === false) {
+                    document.getElementById('tabRegister')?.parentElement?.classList.add('d-none');
+                    document.getElementById('selfRegDisabledNote')?.classList.remove('d-none');
+                    switchAuthMode('login');
+                }
+            } catch {}
+        }
+
+        loadConfig();
         loadSession();
     </script>
 </body>

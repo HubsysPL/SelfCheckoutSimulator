@@ -851,6 +851,36 @@ npm start</code></pre>
         </footer>
     </div>
 
+    <!-- Modal PIN-u Karty Klienta -->
+    <div class="modal fade" id="customerPinModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">PIN portalu dla karty <code id="customerPinCardCode"></code></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">Możesz ręcznie nadać nowy PIN dla klienta, wygenerować losowy 6-cyfrowy kod albo wyczyścić obecny PIN.</p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Własny PIN (4–8 cyfr)</label>
+                        <div class="input-group">
+                            <input type="text" inputmode="numeric" maxlength="8" class="form-control" id="customerManualPinInput" placeholder="np. 482910">
+                            <button class="btn btn-primary" onclick="submitCustomerPin('manual')">Ustaw PIN</button>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap mb-3">
+                        <button class="btn btn-success btn-sm" onclick="submitCustomerPin('generate')">🎲 Wygeneruj losowy PIN</button>
+                        <button class="btn btn-outline-danger btn-sm" onclick="submitCustomerPin('clear')">🗑 Wyczyść PIN (klient ustawi sam)</button>
+                    </div>
+                    <div id="customerPinResult" class="alert d-none mb-0" role="status"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Zamknij</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Kategorii -->
     <div class="modal fade" id="categoriesModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg">
@@ -2151,11 +2181,40 @@ npm start</code></pre>
                 if (button) deleteLoyaltyCard(button.dataset.cardBarcode);
             };
         }
-        async function resetCustomerPin(code) {
-            if (!confirm(`Zresetować PIN konta online dla karty ${code}? Klient będzie mógł ustawić nowy PIN przy kolejnym logowaniu.`)) return;
-            const res = await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(code)}/reset-pin`, { method: 'POST' });
-            if (!res.ok) { showAdminToast('Nie udało się zresetować PIN-u.', 'error'); return; }
-            showAdminToast(`Zresetowano PIN portalu dla karty ${code}.`);
+        let activeCustomerPinCard = '';
+        function resetCustomerPin(code) {
+            activeCustomerPinCard = code;
+            document.getElementById('customerPinCardCode').textContent = code;
+            document.getElementById('customerManualPinInput').value = '';
+            const resBox = document.getElementById('customerPinResult');
+            resBox.className = 'alert d-none mb-0';
+            resBox.textContent = '';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('customerPinModal')).show();
+        }
+
+        async function submitCustomerPin(mode) {
+            const code = activeCustomerPinCard;
+            if (!code) return;
+            const pin = document.getElementById('customerManualPinInput').value.trim();
+            const resBox = document.getElementById('customerPinResult');
+            const res = await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(code)}/reset-pin`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode, pin })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                resBox.className = 'alert alert-danger mb-0';
+                resBox.textContent = data.message || 'Nie udało się zaktualizować PIN-u.';
+                return;
+            }
+            if (mode === 'clear') {
+                resBox.className = 'alert alert-info mb-0';
+                resBox.textContent = 'Wyczyszczono PIN. Klient może ustawić nowy przy pierwszym logowaniu.';
+            } else {
+                resBox.className = 'alert alert-success mb-0';
+                resBox.innerHTML = `Nowy PIN dla karty <code>${escapeHtml(code)}</code>: <strong class="fs-5 ms-1">${escapeHtml(data.pin)}</strong>`;
+            }
         }
         async function editLoyaltyCard(code) {
             const label = prompt('Opis karty (np. nazwa programu lojalnościowego):', '');
