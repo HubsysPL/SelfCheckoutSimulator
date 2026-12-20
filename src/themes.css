@@ -1,0 +1,134 @@
+/* Wspólny system motywów — Self Checkout Simulator (offline, CSS Custom Properties) */
+
+:root,
+[data-theme="classic"] {
+    --scs-bg: #f1f5f9;
+    --scs-surface: #ffffff;
+    --scs-surface-alt: #f8fafc;
+    --scs-border: #e2e8f0;
+    --scs-text: #0f172a;
+    --scs-muted: #64748b;
+    --scs-primary: #1d4ed8;
+    --scs-primary-hover: #1e40af;
+    --scs-primary-soft: #eff6ff;
+    --scs-header-bg: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 55%, #2563eb 100%);
+    --scs-header-text: #ffffff;
+    --scs-shadow: 0 1px 3px rgba(15, 23, 42, .05), 0 10px 28px rgba(15, 23, 42, .05);
+
+    /* Terminal płatniczy */
+    --scs-terminal-bg: radial-gradient(circle at top, #1e293b 0%, #090e1a 78%);
+    --scs-terminal-screen: #f8fafc;
+    --scs-terminal-ink: #0f172a;
+    --scs-terminal-topbar: #0f172a;
+    --scs-terminal-accent: #1d4ed8;
+}
+
+[data-theme="dark"] {
+    --scs-bg: #0b1120;
+    --scs-surface: #111827;
+    --scs-surface-alt: #1e293b;
+    --scs-border: #334155;
+    --scs-text: #f1f5f9;
+    --scs-muted: #94a3b8;
+    --scs-primary: #3b82f6;
+    --scs-primary-hover: #2563eb;
+    --scs-primary-soft: rgba(59, 130, 246, .16);
+    --scs-header-bg: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1d4ed8 100%);
+    --scs-header-text: #f8fafc;
+    --scs-shadow: 0 2px 8px rgba(0, 0, 0, .45), 0 14px 32px rgba(0, 0, 0, .35);
+
+    --scs-terminal-bg: radial-gradient(circle at top, #020617 0%, #000000 85%);
+    --scs-terminal-screen: #0f172a;
+    --scs-terminal-ink: #f8fafc;
+    --scs-terminal-topbar: #020617;
+    --scs-terminal-accent: #38bdf8;
+}
+
+[data-theme="emerald"] {
+    --scs-bg: #ecfdf5;
+    --scs-surface: #ffffff;
+    --scs-surface-alt: #f0fdf4;
+    --scs-border: #bbf7d0;
+    --scs-text: #064e3b;
+    --scs-muted: #047857;
+    --scs-primary: #059669;
+    --scs-primary-hover: #047857;
+    --scs-primary-soft: #d1fae5;
+    --scs-header-bg: linear-gradient(135deg, #064e3b 0%, #059669 60%, #10b981 100%);
+    --scs-header-text: #ffffff;
+    --scs-shadow: 0 1px 4px rgba(6, 78, 59, .08), 0 10px 26px rgba(6, 78, 59, .06);
+
+    --scs-terminal-bg: radial-gradient(circle at top, #064e3b 0%, #022c22 80%);
+    --scs-terminal-screen: #f0fdf4;
+    --scs-terminal-ink: #064e3b;
+    --scs-terminal-topbar: #022c22;
+    --scs-terminal-accent: #059669;
+}
+
+[data-theme="amber"] {
+    --scs-bg: #fffbeb;
+    --scs-surface: #ffffff;
+    --scs-surface-alt: #fef3c7;
+    --scs-border: #fde68a;
+    --scs-text: #1c1917;
+    --scs-muted: #78716c;
+    --scs-primary: #d97706;
+    --scs-primary-hover: #b45309;
+    --scs-primary-soft: #fef3c7;
+    --scs-header-bg: linear-gradient(135deg, #292524 0%, #b45309 60%, #d97706 100%);
+    --scs-header-text: #ffffff;
+    --scs-shadow: 0 1px 4px rgba(28, 25, 23, .08), 0 10px 26px rgba(180, 83, 9, .08);
+
+    --scs-terminal-bg: radial-gradient(circle at top, #292524 0%, #0c0a09 80%);
+    --scs-terminal-screen: #fffbeb;
+    --scs-terminal-ink: #1c1917;
+    --scs-terminal-topbar: #1c1917;
+    --scs-terminal-accent: #d97706;
+}
+
+[data-theme="contrast"] {
+    --scs-bg: #000000;
+    --scs-surface: #0a0a0a;
+    --scs-surface-alt: #171717;
+    --scs-border: #ffffff;
+    --scs-text: #ffffff;
+    --scs-muted: #fde047;
+    --scs-primary: #facc15;
+    --scs-primary-hover: #eab308;
+    --scs-primary-soft: #262626;
+    --scs-header-bg: #000000;
+    --scs-header-text: #facc15;
+    --scs-shadow: 0 0 0 2px #ffffff;
+
+    --scs-terminal-bg: #000000;
+    --scs-terminal-screen: #000000;
+    --scs-terminal-ink: #ffffff;
+    --scs-terminal-topbar: #171717;
+    --scs-terminal-accent: #facc15;
+}
+
+/* Mapowanie zmiennych motywów na Bootstrap 5.3 (Panel Admina & Panel Klienta) */
+[data-bs-theme="dark"],
+[data-theme="dark"],
+[data-theme="contrast"] {
+    --bs-body-bg: var(--scs-bg);
+    --bs-body-color: var(--scs-text);
+    --bs-tertiary-bg: var(--scs-surface-alt);
+    --bs-secondary-bg: var(--scs-surface-alt);
+    --bs-border-color: var(--scs-border);
+    --bs-card-bg: var(--scs-surface);
+    --bs-modal-bg: var(--scs-surface);
+}
+
+[data-theme="contrast"] .btn-primary,
+[data-theme="contrast"] .pos-pay-button {
+    color: #000000 !important;
+    font-weight: 800;
+}
+
+[data-theme="contrast"] .card,
+[data-theme="contrast"] .admin-sidebar,
+[data-theme="contrast"] .pos-panel,
+[data-theme="contrast"] .modal-content {
+    border: 2px solid var(--scs-border) !important;
+}

@@ -5,17 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Self Checkout Simulator — Admin</title>
     <link href="/assets/vendor/bootstrap.min.css" rel="stylesheet">
+    <link href="/src/themes.css" rel="stylesheet">
+    <script src="/src/themes.js"></script>
+    <script>if (window.SCSTheme) window.SCSTheme.initTheme('admin');</script>
     <style>
         :root {
-            --scs-bg: #f1f5f9;
-            --scs-surface: #ffffff;
-            --scs-border: #e2e8f0;
-            --scs-primary: #1d4ed8;
-            --scs-primary-soft: #eff6ff;
-            --scs-text: #0f172a;
-            --scs-muted: #64748b;
             --scs-radius: 14px;
-            --scs-shadow: 0 1px 3px rgba(15, 23, 42, .05), 0 10px 28px rgba(15, 23, 42, .05);
         }
 
         body {
@@ -34,22 +29,33 @@
 
         /* --- Nagłówek --- */
         .admin-header {
-            background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 55%, #2563eb 100%);
-            color: #fff;
-            /* Header sięga krawędzi okna, a treść zostaje wyrównana z resztą panelu */
-            margin: 0 calc(-.5 * var(--bs-gutter-x, 1.5rem)) 18px;
-            padding: 18px calc(.5 * var(--bs-gutter-x, 1.5rem)) 22px;
-            box-shadow: 0 4px 18px rgba(29, 78, 216, .25);
+            background: var(--scs-header-bg, linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 55%, #2563eb 100%));
+            color: var(--scs-header-text, #fff);
+            margin: 0 calc(-.5 * var(--bs-gutter-x, 1.5rem)) 22px;
+            padding: 16px calc(.5 * var(--bs-gutter-x, 1.5rem)) 18px;
+            box-shadow: 0 8px 28px rgba(15, 23, 42, .16);
+            border-bottom: 1px solid rgba(255, 255, 255, .12);
         }
-        .admin-header h1 { font-size: 1.35rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
-        .admin-header .subtitle { color: rgba(255,255,255,.78); font-size: .85rem; }
-        .admin-header .btn { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12); color: #fff; }
-        .admin-header .btn:hover { background: rgba(255,255,255,.22); color: #fff; }
-        .admin-header .btn-outline-danger { border-color: rgba(255,255,255,.5); }
+        .admin-header h1 { font-size: 1.32rem; font-weight: 800; margin: 0; letter-spacing: -.02em; }
+        .admin-header .subtitle { color: rgba(255,255,255,.8); font-size: .84rem; }
+        .admin-header .btn-group { gap: 6px; display: flex; flex-wrap: wrap; }
+        .admin-header .btn {
+            border: 1px solid rgba(255,255,255,.26);
+            background: rgba(255,255,255,.12);
+            color: #fff;
+            border-radius: 10px !important;
+            padding: 6px 12px;
+            font-weight: 600;
+            backdrop-filter: blur(4px);
+            transition: background .15s ease, transform .1s ease;
+        }
+        .admin-header .btn:hover { background: rgba(255,255,255,.22); color: #fff; transform: translateY(-1px); }
+        .admin-header .btn-outline-danger { border-color: rgba(254, 202, 202, .55); }
         .admin-avatar {
-            width: 38px; height: 38px; border-radius: 50%;
-            background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35);
-            display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
+            width: 42px; height: 42px; border-radius: 12px;
+            background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.32);
+            display: inline-flex; align-items: center; justify-content: center; font-weight: 800;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
         }
 
         /* --- Menu boczne z grupowaniem stron --- */
@@ -104,20 +110,24 @@
             align-items: center;
             gap: 10px;
             width: 100%;
-            padding: 9px 11px;
-            margin-bottom: 2px;
+            padding: 9px 12px;
+            margin-bottom: 3px;
             border: 0;
-            border-radius: 9px;
+            border-radius: 10px;
             background: transparent;
             color: var(--scs-text);
-            font-size: .9rem;
+            font-size: .89rem;
             font-weight: 600;
             text-align: left;
             cursor: pointer;
-            transition: background .13s ease, color .13s ease;
+            transition: background .14s ease, color .14s ease, transform .08s ease;
         }
-        .admin-nav-link:hover { background: #f1f5fb; }
-        .admin-nav-link.active { background: var(--scs-primary); color: #fff; }
+        .admin-nav-link:hover { background: var(--scs-primary-soft); color: var(--scs-primary); }
+        .admin-nav-link.active {
+            background: var(--scs-primary);
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(29, 78, 216, .22);
+        }
         .admin-nav-link.active .nav-icon { filter: brightness(1.6); }
         .admin-nav-link .nav-icon { font-size: 1.05rem; width: 22px; text-align: center; }
         .admin-nav-link .nav-count {
@@ -125,11 +135,12 @@
             font-size: .72rem;
             font-weight: 700;
             color: var(--scs-muted);
-            background: #eef2f7;
+            background: var(--scs-surface-alt);
+            border: 1px solid var(--scs-border);
             border-radius: 20px;
             padding: 1px 8px;
         }
-        .admin-nav-link.active .nav-count { background: rgba(255,255,255,.22); color: #fff; }
+        .admin-nav-link.active .nav-count { background: rgba(255,255,255,.22); border-color: transparent; color: #fff; }
 
         @media (max-width: 992px) {
             .admin-shell { grid-template-columns: 1fr; }
@@ -180,32 +191,39 @@
         @keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
 
         .card {
+            background: var(--scs-surface);
+            color: var(--scs-text);
             border: 1px solid var(--scs-border);
             border-radius: var(--scs-radius);
-            box-shadow: none;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, .03);
         }
         .card-header {
-            background: #f8fafc;
+            background: var(--scs-surface-alt);
             border-bottom: 1px solid var(--scs-border);
-            font-weight: 600;
+            font-weight: 700;
             border-radius: var(--scs-radius) var(--scs-radius) 0 0 !important;
         }
-        .card-body { padding: 16px; }
+        .card-body { padding: 18px; }
         .tab-pane .row > [class*="col-"] > .card + .card { margin-top: 20px; }
 
-        .table { --bs-table-hover-bg: #f6f9ff; }
+        .table { --bs-table-hover-bg: var(--scs-primary-soft, #f6f9ff); vertical-align: middle; }
         .table thead th {
-            background: #f8fafc;
+            background: var(--scs-surface-alt, #f8fafc);
             color: var(--scs-muted);
-            font-size: .78rem;
+            font-size: .76rem;
+            font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: .04em;
+            letter-spacing: .05em;
             border-bottom: 1px solid var(--scs-border);
+            padding-top: 11px;
+            padding-bottom: 11px;
         }
 
-        .btn { border-radius: 8px; }
+        .btn { border-radius: 10px; font-weight: 600; }
+        .btn-sm { border-radius: 8px; }
         .btn-primary { background: var(--scs-primary); border-color: var(--scs-primary); }
-        .form-control, .form-select { border-radius: 8px; border-color: var(--scs-border); }
+        .btn-primary:hover { background: var(--scs-primary-hover, var(--scs-primary)); border-color: var(--scs-primary-hover, var(--scs-primary)); }
+        .form-control, .form-select { border-radius: 10px; border-color: var(--scs-border); }
         .form-control:focus, .form-select:focus { border-color: var(--scs-primary); box-shadow: 0 0 0 .2rem var(--scs-primary-soft); }
         .form-text { color: var(--scs-muted); }
         .modal-content { border-radius: var(--scs-radius); border: none; box-shadow: var(--scs-shadow); }
@@ -236,13 +254,100 @@
         /* --- Login Overlay --- */
         #loginOverlay {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(15, 23, 42, .88); z-index: 20000;
+            background: radial-gradient(circle at top, rgba(30, 58, 138, .72), rgba(15, 23, 42, .94));
+            z-index: 20000;
             display: flex; justify-content: center; align-items: center;
-            backdrop-filter: blur(3px);
+            padding: 16px;
+            backdrop-filter: blur(8px);
         }
-        .login-box { background: white; padding: 36px 40px; border-radius: 18px; text-align: center; width: 350px; box-shadow: var(--scs-shadow); }
-        .pin-display { font-size: 2rem; letter-spacing: 10px; margin-bottom: 20px; font-weight: bold; }
+        .login-box {
+            background: var(--scs-surface, white);
+            color: var(--scs-text, #0f172a);
+            border: 1px solid var(--scs-border, #e2e8f0);
+            padding: 34px 32px 26px;
+            border-radius: 22px;
+            text-align: center;
+            width: 100%;
+            max-width: 380px;
+            box-shadow: 0 28px 70px rgba(2, 6, 23, .45);
+        }
+        .login-badge {
+            width: 52px; height: 52px;
+            border-radius: 14px;
+            background: var(--scs-primary-soft, #eff6ff);
+            color: var(--scs-primary, #1d4ed8);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 12px;
+        }
+        .login-subtitle { color: var(--scs-muted, #64748b); font-size: .86rem; margin-bottom: 18px; }
+        .pin-display {
+            font-size: 1.9rem;
+            letter-spacing: 12px;
+            margin-bottom: 18px;
+            font-weight: 800;
+            background: var(--scs-surface-alt, #f8fafc);
+            border: 1px solid var(--scs-border, #e2e8f0);
+            border-radius: 14px;
+            padding: 12px 14px;
+            min-height: 62px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
         .numpad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .numpad-grid .btn {
+            height: 52px;
+            font-size: 1.15rem;
+            font-weight: 700;
+            border-radius: 12px;
+            transition: transform .08s ease;
+        }
+        .numpad-grid .btn:active { transform: scale(.96); }
+
+        /* Galeria screenshotów i miniatury w katalogu wtyczek */
+        .plugin-thumbs-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .plugin-thumb-btn {
+            padding: 0;
+            border: 1px solid var(--scs-border);
+            border-radius: 8px;
+            overflow: hidden;
+            width: 68px;
+            height: 44px;
+            background: var(--scs-surface-alt);
+            cursor: pointer;
+            transition: transform .12s ease, border-color .12s ease;
+        }
+        .plugin-thumb-btn:hover { transform: translateY(-2px); border-color: var(--scs-primary); }
+        .plugin-thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .plugin-gallery-stage {
+            background: var(--scs-surface-alt);
+            border: 1px solid var(--scs-border);
+            border-radius: 12px;
+            padding: 10px;
+            text-align: center;
+        }
+        .plugin-gallery-stage img {
+            max-width: 100%;
+            max-height: 360px;
+            border-radius: 8px;
+            object-fit: contain;
+        }
+        .plugin-gallery-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .plugin-gallery-thumb {
+            padding: 0;
+            border: 2px solid transparent;
+            border-radius: 8px;
+            overflow: hidden;
+            width: 78px;
+            height: 50px;
+            background: var(--scs-surface-alt);
+            cursor: pointer;
+        }
+        .plugin-gallery-thumb.active { border-color: var(--scs-primary); }
+        .plugin-gallery-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
         @media (max-width: 768px) {
             body { padding: 0; }
@@ -256,12 +361,14 @@
     <!-- Login Screen -->
     <div id="loginOverlay">
         <div class="login-box">
-            <h3>Podaj PIN</h3>
+            <div class="login-badge">🛡️</div>
+            <h3 class="mb-1 fw-bold">Panel administracyjny</h3>
+            <div class="login-subtitle">Podaj kod PIN pracownika lub administratora</div>
             <div id="pinDisplay" class="pin-display">****</div>
             <div class="numpad-grid" id="loginNumpad">
                 <!-- JS handles this -->
             </div>
-            <button class="btn btn-link mt-3" onclick="window.location.href='/pos'">Anuluj</button>
+            <button class="btn btn-link btn-sm text-decoration-none mt-3" onclick="window.location.href='/pos'">← Powrót do ekranu kasy</button>
         </div>
     </div>
 
@@ -277,6 +384,7 @@
                     </div>
                 </div>
                 <div class="btn-group">
+                    <button type="button" class="btn btn-sm" id="quickThemeToggleBtn" onclick="toggleQuickAdminTheme()" title="Szybkie przełączenie motywu panelu">🎨 Motyw</button>
                     <a href="/pos" class="btn btn-sm">◱ Powrót do kasy</a>
                     <a href="/terminal?posId=POS-01" target="_blank" rel="noopener" class="btn btn-sm">💳 Terminal</a>
                     <button class="btn btn-sm" data-role-manager onclick="changeMyPin()">🔑 Zmień PIN</button>
@@ -315,6 +423,7 @@
                 <div class="admin-nav-group">
                     <div class="admin-nav-group-title">Konfiguracja</div>
                     <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#plugins"><span class="nav-icon">🧩</span>Wtyczki<span class="nav-count" id="navCountPlugins"></span></button>
+                    <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#appearance"><span class="nav-icon">🎨</span>Wygląd i motywy</button>
                     <button class="admin-nav-link" role="tab" data-role-admin data-bs-toggle="tab" data-bs-target="#settings"><span class="nav-icon">⚙️</span>Ustawienia</button>
                 </div>
                 <div class="admin-nav-group">
@@ -406,11 +515,14 @@
 
             <!-- Promocje -->
             <div class="tab-pane fade" role="tabpanel" id="promotions" data-role-admin>
-                <div class="d-flex justify-content-between mb-3">
-                    <h3>Promocje</h3>
-                    <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addPromoModal">Dodaj Promocję</button>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Promocje</h3>
+                        <div class="small text-muted">Konfiguruj obniżki cenowe, rabaty wielosztukowe i oferty z Kartą Klienta.</div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addPromoModal">+ Dodaj promocję</button>
                 </div>
-                <table class="table">
+                <table class="table table-hover">
                     <thead><tr><th>Produkt</th><th>Cena promocyjna</th><th>Warunki</th><th class="text-end">Akcje</th></tr></thead>
                     <tbody id="promotionsTableBody"></tbody>
                 </table>
@@ -418,41 +530,58 @@
 
             <!-- Karty Lojalnościowe -->
             <div class="tab-pane fade" role="tabpanel" id="cards" data-role-admin>
-                <div class="d-flex justify-content-between mb-3">
-                    <h3>Karty</h3>
-                    <div class="input-group w-25">
-                        <input type="text" id="newCardBarcode" class="form-control" placeholder="Kod karty">
-                        <button class="btn btn-primary" onclick="addLoyaltyCard()">Dodaj</button>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Karty lojalnościowe</h3>
+                        <div class="small text-muted">Zarządzaj kartami klientów, punktami, blokadami oraz kodami PIN do Panelu Klienta.</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <input type="search" id="cardsSearchInput" class="form-control form-control-sm" placeholder="Szukaj karty lub opisu..." oninput="renderLoyaltyCardsTable()" style="width:190px">
+                        <select id="cardsStatusFilter" class="form-select form-select-sm" onchange="renderLoyaltyCardsTable()" style="width:auto">
+                            <option value="all">Wszystkie statusy</option>
+                            <option value="active">Aktywne</option>
+                            <option value="blocked">Zablokowane</option>
+                        </select>
+                        <button class="btn btn-primary btn-sm" onclick="openLoyaltyCardModal()">+ Dodaj kartę</button>
                     </div>
                 </div>
-                <table class="table">
-                    <thead><tr><th>Kod</th><th>Opis</th><th class="text-end">Akcje</th></tr></thead>
-                    <tbody id="cardsTableBody"></tbody>
-                </table>
+                <div id="cardsStats" class="row g-2 mb-3"></div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead><tr><th>Kod</th><th>Właściciel / opis</th><th>Status</th><th>Punkty</th><th class="text-end">Akcje</th></tr></thead>
+                        <tbody id="cardsTableBody"></tbody>
+                    </table>
+                </div>
             </div>
 
             <div class="tab-pane fade" role="tabpanel" id="voiceMessages" data-role-admin>
-                <div class="mb-3">
-                    <h3>Komunikaty głosowe</h3>
-                    <p class="text-muted mb-0">Odsłuchaj komunikat, wgraj własne nagranie lub przywróć wersję domyślną. Obsługiwane formaty: MP3, WAV, OGG i M4A (maks. 10 MB).</p>
-                    <p class="small text-muted mb-1">Wybierz moment odtwarzania dla każdego nagrania. Każde zdarzenie może uruchamiać jeden komunikat. Zapisane ustawienia będą stosowane przez wszystkie kasy przy kolejnych zdarzeniach.</p>
-                    <p class="small text-muted mb-0">💡 Wskazówka: własne komunikaty lektorskie (<code>.wav</code> / <code>.mp3</code>) możesz wygenerować np. na <a href="https://ttsmaker.com/pl" target="_blank" rel="noopener noreferrer">ttsmaker.com/pl ↗</a>.</p>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Komunikaty głosowe</h3>
+                        <div class="small text-muted">Odsłuchaj komunikaty, wgraj własne nagrania (MP3, WAV, OGG, M4A maks. 10 MB) i przypisz zdarzenia.</div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="saveVoiceTriggers()">💾 Zapisz momenty odtwarzania</button>
                 </div>
+                <p class="small text-muted mb-3">💡 Wskazówka: własne komunikaty lektorskie (<code>.wav</code> / <code>.mp3</code>) możesz wygenerować np. na <a href="https://ttsmaker.com/pl" target="_blank" rel="noopener noreferrer">ttsmaker.com/pl ↗</a>.</p>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
                         <thead><tr><th>Komunikat</th><th>Status</th><th>Odtwarzaj, gdy…</th><th>Odsłuch</th><th>Własne nagranie</th><th>Akcje</th></tr></thead>
                         <tbody id="voiceMessagesTableBody"></tbody>
                     </table>
                 </div>
-                <button class="btn btn-primary mb-3" onclick="saveVoiceTriggers()">Zapisz momenty odtwarzania</button>
-                <div id="voiceMessageStatus" class="small" role="status"></div>
+                <div id="voiceMessageStatus" class="small mt-2" role="status"></div>
             </div>
 
             <!-- Pracownicy -->
             <div class="tab-pane fade" role="tabpanel" id="employees" data-role-admin>
-                <h3>Pracownicy</h3>
-                <button class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">Dodaj Pracownika</button>
-                <table class="table"><thead><tr><th>ID</th><th>Imię</th><th>Rola</th><th>Status</th><th>Akcje</th></tr></thead><tbody id="employeesTableBody"></tbody></table>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Pracownicy</h3>
+                        <div class="small text-muted">Zarządzaj kontami kasjerów, kierowników i administratorów oraz ich kodami PIN.</div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">+ Dodaj pracownika</button>
+                </div>
+                <table class="table table-hover"><thead><tr><th>ID</th><th>Imię</th><th>Rola</th><th>Status</th><th>Akcje</th></tr></thead><tbody id="employeesTableBody"></tbody></table>
             </div>
 
             <div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-labelledby="addEmployeeModalLabel" aria-hidden="true">
@@ -492,8 +621,117 @@
                 </div>
             </div>
 
+            <!-- Wygląd i motywy -->
+            <div class="tab-pane fade" role="tabpanel" id="appearance" data-role-admin>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Wygląd i motywy</h3>
+                        <div class="small text-muted">Spójne motywy offline dla Kasy POS, Panelu Admina i Terminala płatniczego oraz wybór modelu terminala.</div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="applyAdminThemeToAll()">Zastosuj motyw Admina do wszystkich</button>
+                    </div>
+                </div>
+                <div class="row g-4">
+                    <div class="col-lg-8">
+                        <div class="card p-4">
+                            <h5 class="mb-1">Motywy ekranów</h5>
+                            <div class="form-text mb-3">Każde stanowisko może korzystać z osobnego motywu lub jednej spójnej palety.</div>
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="settingThemePos">Kasa POS</label>
+                                    <select class="form-select" id="settingThemePos">
+                                        <option value="classic">Klasyczny (Jasny)</option>
+                                        <option value="dark">Ciemny (Dark POS)</option>
+                                        <option value="emerald">Szmaragdowy (Retail)</option>
+                                        <option value="amber">Bursztynowy (Dyskont)</option>
+                                        <option value="contrast">Wysoki kontrast (Dostępność)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="settingThemeAdmin">Panel Admina</label>
+                                    <select class="form-select" id="settingThemeAdmin" onchange="previewAdminTheme()">
+                                        <option value="classic">Klasyczny (Jasny)</option>
+                                        <option value="dark">Ciemny (Dark POS)</option>
+                                        <option value="emerald">Szmaragdowy (Retail)</option>
+                                        <option value="amber">Bursztynowy (Dyskont)</option>
+                                        <option value="contrast">Wysoki kontrast (Dostępność)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="settingThemeTerminal">Terminal płatniczy</label>
+                                    <select class="form-select" id="settingThemeTerminal">
+                                        <option value="classic">Klasyczny (Jasny)</option>
+                                        <option value="dark">Ciemny (Dark POS)</option>
+                                        <option value="emerald">Szmaragdowy (Retail)</option>
+                                        <option value="amber">Bursztynowy (Dyskont)</option>
+                                        <option value="contrast">Wysoki kontrast (Dostępność)</option>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label" for="settingTerminalModel">Domyślny model terminala płatniczego</label>
+                                    <select class="form-select" id="settingTerminalModel">
+                                        <option value="desk-700">hubpay Desk/700 — stacjonarny na podstawie z klawiaturą 4×4</option>
+                                        <option value="pocket-m50">hubpay Pocket/M50 — kompaktowy terminal przenośny (bateria)</option>
+                                        <option value="kiosk-pro">hubpay Kiosk/Pro 10 — dotykowy PIN-on-Glass (bez fizycznej klawiatury)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="mt-4 p-3 rounded border" style="background: var(--scs-surface-alt);">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <div class="form-check form-switch m-0">
+                                        <input class="form-check-input" type="checkbox" id="settingThemeCustomEnabled" onchange="previewAdminTheme()">
+                                        <label class="form-check-label fw-semibold" for="settingThemeCustomEnabled">Własne kolory motywu (nadpisz paletę)</label>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetCustomThemeColors()">Przywróć domyślne</button>
+                                </div>
+                                <div class="row g-2" id="customThemeColorInputs">
+                                    <div class="col-6 col-md-3">
+                                        <label class="form-label small mb-1" for="settingThemeCustomPrimary">Akcent / przyciski</label>
+                                        <input type="color" class="form-control form-control-color w-100" id="settingThemeCustomPrimary" value="#1d4ed8" oninput="previewAdminTheme()">
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <label class="form-label small mb-1" for="settingThemeCustomBg">Tło strony</label>
+                                        <input type="color" class="form-control form-control-color w-100" id="settingThemeCustomBg" value="#f1f5f9" oninput="previewAdminTheme()">
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <label class="form-label small mb-1" for="settingThemeCustomSurface">Karty i panele</label>
+                                        <input type="color" class="form-control form-control-color w-100" id="settingThemeCustomSurface" value="#ffffff" oninput="previewAdminTheme()">
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <label class="form-label small mb-1" for="settingThemeCustomText">Tekst główny</label>
+                                        <input type="color" class="form-control form-control-color w-100" id="settingThemeCustomText" value="#0f172a" oninput="previewAdminTheme()">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mt-4">
+                                <button type="button" class="btn btn-success p-3 w-100" onclick="saveSettings('Wygląd i motywy zapisane!')">💾 ZAPISZ WYGLĄD I MOTYWY</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <div class="card p-4">
+                            <h5>Szybki podgląd</h5>
+                            <p class="small text-muted">Zmiany motywu Panelu Admina i własnych kolorów widać natychmiast. Po zapisaniu kasa POS i terminal pobiorą nowy wygląd przy odświeżeniu.</p>
+                            <div class="d-grid gap-2 mt-2">
+                                <a href="/pos" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">◱ Otwórz kasę POS</a>
+                                <a href="/terminal?posId=POS-01" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">💳 Otwórz Terminal</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Ustawienia -->
             <div class="tab-pane fade" role="tabpanel" id="settings" data-role-admin>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Ustawienia sklepu</h3>
+                        <div class="small text-muted">Dane firmy na paragonach, domyślny VAT, dźwięki interfejsu oraz konfiguracja sieciowa.</div>
+                    </div>
+                </div>
                 <div class="row">
                     <div class="col-md-8">
                         <div class="card p-4">
@@ -585,6 +823,12 @@ npm start</code></pre>
 
             <!-- Nagłośnienia (HUB-346) -->
             <div class="tab-pane fade" role="tabpanel" id="announcements" data-role-admin>
+                <div class="admin-page-header">
+                    <div>
+                        <h3 class="mb-0">Nagłośnienia w sklepie</h3>
+                        <div class="small text-muted">Cykliczne odtwarzanie komunikatów głosowych na kasach oraz wezwania personelu.</div>
+                    </div>
+                </div>
                 <div class="row">
                     <div class="col-md-6">
                         <div class="card p-4 mb-3">
@@ -683,27 +927,49 @@ npm start</code></pre>
 
             <!-- Katalog wtyczek -->
             <div class="tab-pane fade" role="tabpanel" id="plugins" data-role-admin>
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <div>
-                        <h3 class="mb-1">Katalog wtyczek</h3>
-                        <p class="small text-muted mb-0">Moduły rozszerzające kasę i sklep. Wtyczki opcjonalne można pobierać ze zdalnego rejestru lub wgrywać z paczki <code>.zip</code>.</p>
+                <div id="pluginCatalogView">
+                    <div class="admin-page-header">
+                        <div>
+                            <h3 class="mb-0">Katalog wtyczek</h3>
+                            <div class="small text-muted">Moduły rozszerzające kasę i sklep. Pobieraj ze zdalnego rejestru lub wgrywaj z paczki <code>.zip</code>.</div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <input type="file" id="pluginZipInput" class="d-none" accept=".zip,application/zip" onchange="installPluginFromZip(this)">
+                            <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('pluginZipInput').click()">📥 Zainstaluj z ZIP</button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="togglePluginRegistryConfig()">🌐 Rejestr</button>
+                            <select class="form-select form-select-sm" id="pluginFilter" onchange="renderPluginsCatalog()" aria-label="Filtruj wtyczki" style="width:auto">
+                                <option value="all">Wszystkie statusy</option>
+                                <option value="enabled">Włączone</option>
+                                <option value="installed">Zainstalowane</option>
+                                <option value="available">Niezainstalowane</option>
+                                <option value="updates">Z aktualizacją</option>
+                            </select>
+                            <select class="form-select form-select-sm" id="pluginSourceFilter" onchange="renderPluginsCatalog()" aria-label="Filtruj po źródle" style="width:auto">
+                                <option value="all">Wszystkie źródła</option>
+                                <option value="bundled">Dołączone</option>
+                                <option value="remote">Zdalne / społecznościowe</option>
+                                <option value="local">Lokalne / ZIP</option>
+                            </select>
+                            <input type="search" class="form-control form-control-sm" id="pluginSearch" placeholder="Szukaj wtyczki..." oninput="renderPluginsCatalog()" aria-label="Szukaj wtyczki" style="width:170px">
+                            <button class="btn btn-sm btn-outline-secondary" onclick="loadPlugins(true)">🔄 Odśwież</button>
+                        </div>
                     </div>
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <input type="file" id="pluginZipInput" class="d-none" accept=".zip,application/zip" onchange="installPluginFromZip(this)">
-                        <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('pluginZipInput').click()">📥 Zainstaluj z ZIP</button>
-                        <select class="form-select form-select-sm" id="pluginFilter" onchange="renderPluginsCatalog()" aria-label="Filtruj wtyczki" style="width:auto">
-                            <option value="all">Wszystkie</option>
-                            <option value="enabled">Włączone</option>
-                            <option value="installed">Zainstalowane</option>
-                            <option value="available">Niezainstalowane</option>
-                        </select>
-                        <input type="search" class="form-control form-control-sm" id="pluginSearch" placeholder="Szukaj wtyczki..." oninput="renderPluginsCatalog()" aria-label="Szukaj wtyczki" style="width:170px">
-                        <button class="btn btn-sm btn-outline-secondary" onclick="loadPlugins(true)">Odśwież</button>
+                    <div id="pluginCatalogStats" class="row g-2 mb-3"></div>
+                    <div id="pluginRegistryConfigPanel" class="card p-3 mb-3 d-none" style="background: var(--scs-surface-alt);">
+                        <div class="d-flex flex-wrap align-items-end gap-2">
+                            <div class="flex-grow-1">
+                                <label class="form-label small fw-semibold mb-1" for="pluginRegistryUrlInput">Adres zdalnego rejestru wtyczek (registry.json)</label>
+                                <input type="url" class="form-control form-control-sm" id="pluginRegistryUrlInput" placeholder="https://raw.githubusercontent.com/HubsysPL/SelfCheckoutPlugins/main/registry.json">
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" onclick="savePluginRegistryUrl()">Zapisz rejestr</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePluginRegistryConfig(false)">Zamknij</button>
+                        </div>
                     </div>
+                    <div id="pluginRegistryInfo" class="small text-muted mb-2"></div>
+                    <div id="pluginCatalogStatus" class="alert d-none py-2 px-3 small mb-3" role="status"></div>
+                    <div id="pluginsList" class="row g-3"></div>
                 </div>
-                <div id="pluginRegistryInfo" class="small text-muted mb-2"></div>
-                <div id="pluginCatalogStatus" class="alert d-none py-2 px-3 small mb-3" role="status"></div>
-                <div id="pluginsList" class="row g-3"></div>
+                <div id="pluginSettingsView" class="d-none"></div>
             </div>
 
             <!-- Stanowiska POS -->
@@ -882,6 +1148,102 @@ npm start</code></pre>
     </div>
 
     <!-- Modal Kategorii -->
+    <div class="modal fade" id="uiConfirmModal" tabindex="-1" aria-hidden="true" style="z-index: 21000;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="uiConfirmTitle">Potwierdzenie</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zamknij"></button>
+                </div>
+                <div class="modal-body" id="uiConfirmMessage"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Anuluj</button>
+                    <button type="button" class="btn btn-primary" id="uiConfirmOkBtn">Potwierdź</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="uiPromptModal" tabindex="-1" aria-hidden="true" style="z-index: 21000;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="uiPromptTitle">Wprowadź wartość</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zamknij"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" id="uiPromptLabel" for="uiPromptInput"></label>
+                    <input type="text" class="form-control" id="uiPromptInput">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Anuluj</button>
+                    <button type="button" class="btn btn-primary" id="uiPromptOkBtn">Zatwierdź</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="loyaltyCardModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="loyaltyCardModalTitle">Karta klienta</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" for="loyaltyCardCode">Kod kreskowy / numer karty</label>
+                        <div class="input-group">
+                            <input type="text" class="form-control" id="loyaltyCardCode" placeholder="np. LOYALTY-1001">
+                            <button type="button" class="btn btn-outline-secondary" id="loyaltyCardGenerateBtn" onclick="generateLoyaltyCardCode()">🎲 Generuj</button>
+                        </div>
+                        <div class="form-text">Dozwolone znaki: litery, cyfry, kropka, myślnik i podkreślenie.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="loyaltyCardLabel">Właściciel / nazwa karty</label>
+                        <input type="text" class="form-control" id="loyaltyCardLabel" placeholder="np. Jan Kowalski — VIP">
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label" for="loyaltyCardPoints">Punkty lojalnościowe</label>
+                            <input type="number" class="form-control" id="loyaltyCardPoints" min="0" step="1" value="0">
+                        </div>
+                        <div class="col-sm-6 d-flex align-items-end">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="loyaltyCardActive" checked>
+                                <label class="form-check-label" for="loyaltyCardActive">Karta aktywna</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="loyaltyCardNotes">Notatka wewnętrzna</label>
+                        <textarea class="form-control" id="loyaltyCardNotes" rows="2" maxlength="200" placeholder="Opcjonalna uwaga widoczna tylko w Panelu Admina..."></textarea>
+                    </div>
+                    <div id="loyaltyCardModalError" class="alert alert-danger d-none py-2 px-3 small mt-2 mb-0"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Anuluj</button>
+                    <button type="button" class="btn btn-primary" onclick="saveLoyaltyCardForm()">💾 Zapisz kartę</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="pluginDetailsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="pluginDetailsTitle">Szczegóły wtyczki</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="pluginDetailsBody"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Zamknij</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="categoriesModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -1104,7 +1466,7 @@ npm start</code></pre>
                     const data = await res.json();
                     if (!['admin', 'manager'].includes(data.employee?.role)) {
                         await fetch(`${API_URL}/logout`, { method: 'POST' });
-                        alert('Ten panel jest dostępny dla kierownika lub administratora.');
+                        uiAlert('Ten panel jest dostępny dla kierownika lub administratora.');
                         clearPin();
                         return;
                     }
@@ -1115,10 +1477,10 @@ npm start</code></pre>
                     initializeRoleView(currentAdminRole);
                     loadAll();
                 } else {
-                    alert("Błędny PIN!");
+                    uiAlert("Błędny PIN!");
                     clearPin();
                 }
-            } catch(e) { alert("Błąd połączenia!"); }
+            } catch(e) { uiAlert("Błąd połączenia!"); }
         }
 
         async function logout() { await fetch(`${API_URL}/logout`, { method: 'POST' }); location.reload(); }
@@ -1264,7 +1626,76 @@ npm start</code></pre>
             toast.className = `admin-toast ${type}`;
             toast.textContent = message;
             container.appendChild(toast);
-            setTimeout(() => toast.remove(), 3200);
+            setTimeout(() => toast.remove(), 3400);
+        }
+
+        function uiAlert(message, type = "") {
+            const text = String(message || "");
+            const resolved = type || (/błęd|błąd|nie udało|nie znaleziono|podaj|wybierz|wstrzymana/i.test(text) ? "error" : "success");
+            showAdminToast(text, resolved);
+        }
+
+        function uiConfirm(message, title = 'Potwierdzenie', confirmText = 'Potwierdź', confirmClass = 'btn-primary') {
+            return new Promise(resolve => {
+                const modalEl = document.getElementById('uiConfirmModal');
+                document.getElementById('uiConfirmTitle').textContent = title;
+                document.getElementById('uiConfirmMessage').textContent = message;
+                const okBtn = document.getElementById('uiConfirmOkBtn');
+                okBtn.textContent = confirmText;
+                okBtn.className = `btn ${confirmClass}`;
+                let settled = false;
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                const onConfirm = () => {
+                    settled = true;
+                    modal.hide();
+                    resolve(true);
+                };
+                const onHidden = () => {
+                    okBtn.removeEventListener('click', onConfirm);
+                    modalEl.removeEventListener('hidden.bs.modal', onHidden);
+                    if (!settled) resolve(false);
+                };
+                okBtn.addEventListener('click', onConfirm);
+                modalEl.addEventListener('hidden.bs.modal', onHidden);
+                modal.show();
+            });
+        }
+
+        function uiPrompt(message, defaultValue = '', title = 'Wprowadź wartość', inputType = 'text') {
+            return new Promise(resolve => {
+                const modalEl = document.getElementById('uiPromptModal');
+                document.getElementById('uiPromptTitle').textContent = title;
+                document.getElementById('uiPromptLabel').textContent = message;
+                const input = document.getElementById('uiPromptInput');
+                input.type = inputType;
+                input.value = defaultValue ?? '';
+                const okBtn = document.getElementById('uiPromptOkBtn');
+                let settled = false;
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                const onConfirm = () => {
+                    settled = true;
+                    const value = input.value;
+                    modal.hide();
+                    resolve(value);
+                };
+                const onKeydown = event => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        onConfirm();
+                    }
+                };
+                const onHidden = () => {
+                    okBtn.removeEventListener('click', onConfirm);
+                    input.removeEventListener('keydown', onKeydown);
+                    modalEl.removeEventListener('hidden.bs.modal', onHidden);
+                    if (!settled) resolve(null);
+                };
+                okBtn.addEventListener('click', onConfirm);
+                input.addEventListener('keydown', onKeydown);
+                modalEl.addEventListener('hidden.bs.modal', onHidden);
+                modal.show();
+                setTimeout(() => input.focus(), 180);
+            });
         }
 
         function filterProductsTable() {
@@ -1344,26 +1775,26 @@ npm start</code></pre>
                     <div class="text-end fs-5 fw-bold">Suma: ${Number(transaction.total || 0).toFixed(2)} zł</div>`;
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('transactionDetailModal')).show();
             } catch (error) {
-                alert('Nie udało się pobrać szczegółów transakcji.');
+                uiAlert('Nie udało się pobrać szczegółów transakcji.');
             }
         }
 
         async function startPosUpdate() {
             const response = await fetch(`${API_URL}/pos/update/start`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
             const result = await response.json();
-            if (!response.ok) return alert(result.message || 'Nie udało się rozpocząć aktualizacji.');
-            alert(`Wysłano polecenie aktualizacji do ${result.targets.length} kas.`);
+            if (!response.ok) return uiAlert(result.message || 'Nie udało się rozpocząć aktualizacji.');
+            uiAlert(`Wysłano polecenie aktualizacji do ${result.targets.length} kas.`);
             loadPosStatuses();
         }
 
         // Anulowanie aktywnego rolloutu — odblokowuje kolejną aktualizację
         // (HUB-365). Potrzebne, gdy kasa padła w trakcie pobierania.
         async function cancelPosUpdate() {
-            if (!confirm('Anulować trwającą aktualizację kas?')) return;
+            if (!(await uiConfirm('Anulować trwającą aktualizację kas?'))) return;
             const response = await fetch(`${API_URL}/pos/update/cancel`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
             const result = await response.json();
-            if (!response.ok) return alert(result.message || 'Nie udało się anulować aktualizacji.');
-            alert(`Anulowano aktualizację (${result.cancelled} kas).`);
+            if (!response.ok) return uiAlert(result.message || 'Nie udało się anulować aktualizacji.');
+            uiAlert(`Anulowano aktualizację (${result.cancelled} kas).`);
             loadPosStatuses();
         }
 
@@ -1371,7 +1802,7 @@ npm start</code></pre>
             const date = document.getElementById('dailyReportDate').value;
             const response = await fetch(`${API_URL}/reports/daily?date=${encodeURIComponent(date)}`);
             const result = await response.json();
-            if (!response.ok) return alert(result.message || 'Nie udało się pobrać raportu.');
+            if (!response.ok) return uiAlert(result.message || 'Nie udało się pobrać raportu.');
             const methods = Object.entries(result.byMethod || {}).map(([method, totals]) => `${escapeHtml(method)}: ${totals.count} · ${Number(totals.total).toFixed(2)} zł`).join('<br>');
             const terminals = Object.entries(result.byPos || {}).map(([posId, totals]) => `${escapeHtml(posId)}: ${totals.count} · ${Number(totals.total).toFixed(2)} zł`).join('<br>');
             document.getElementById('dailyReportSummary').innerHTML = `<strong>${result.transactionCount}</strong> transakcji · <strong>${Number(result.total).toFixed(2)} zł</strong><br>Potwierdzenia wieku: ${result.ageApprovalCount}<br><strong>Metody płatności</strong><br>${methods || 'Brak transakcji'}<br><strong class="d-block mt-2">Kasy</strong>${terminals || 'Brak transakcji'}`;
@@ -1381,13 +1812,13 @@ npm start</code></pre>
         }
 
         async function changeMyPin() {
-            const currentPin = prompt('Obecny PIN:');
+            const currentPin = await uiPrompt('Obecny PIN:', '', 'Zmiana PIN-u', 'password');
             if (currentPin === null) return;
-            const newPin = prompt('Nowy PIN (4–8 cyfr):');
+            const newPin = await uiPrompt('Nowy PIN (4–8 cyfr):', '', 'Zmiana PIN-u', 'password');
             if (newPin === null) return;
             const response = await fetch(`${API_URL}/auth/change-pin`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({currentPin, newPin}) });
             const result = await response.json();
-            alert(response.ok ? 'PIN został zmieniony.' : (result.message || 'Nie udało się zmienić PIN-u.'));
+            uiAlert(response.ok ? 'PIN został zmieniony.' : (result.message || 'Nie udało się zmienić PIN-u.'));
         }
 
         async function toggleMaintenance() {
@@ -1470,7 +1901,7 @@ npm start</code></pre>
         }
 
         async function startServerUpdate() {
-            if (!confirm('Rozpocząć aktualizację serwera? Nowe transakcje zostaną wstrzymane, a aktywne paragony będą mogły się zakończyć.')) return;
+            if (!(await uiConfirm('Rozpocząć aktualizację serwera? Nowe transakcje zostaną wstrzymane, a aktywne paragony będą mogły się zakończyć.'))) return;
             const button = document.getElementById('startServerUpdateButton');
             serverUpdatePreviousVersion = document.getElementById('serverUpdateVersion').textContent;
             button.disabled = true;
@@ -1650,11 +2081,11 @@ npm start</code></pre>
         }
 
         async function editCategory(oldName, oldIcon, oldOrder) {
-            const newName = prompt('Nowa nazwa kategorii:', oldName);
+            const newName = await uiPrompt('Nowa nazwa kategorii:', oldName);
             if (newName === null || !newName.trim()) return;
-            const icon = prompt('Ikona emoji kategorii:', oldIcon || '📦');
+            const icon = await uiPrompt('Ikona emoji kategorii:', oldIcon || '📦');
             if (icon === null) return;
-            const orderRaw = prompt('Kolejność wyświetlania (liczba):', String(oldOrder ?? 100));
+            const orderRaw = await uiPrompt('Kolejność wyświetlania (liczba):', String(oldOrder ?? 100));
             if (orderRaw === null) return;
             const res = await fetch(`${API_URL}/categories/${encodeURIComponent(oldName)}`, {
                 method: 'PUT',
@@ -1670,7 +2101,7 @@ npm start</code></pre>
             const msg = count > 0
                 ? `Usunąć kategorię "${name}"? ${count} produktów zostanie przeniesionych do kategorii "Inne".`
                 : `Usunąć kategorię "${name}"?`;
-            if (!confirm(msg)) return;
+            if (!(await uiConfirm(msg))) return;
             const res = await fetch(`${API_URL}/categories/${encodeURIComponent(name)}`, { method: 'DELETE' });
             if (!res.ok) { showAdminToast('Nie udało się usunąć kategorii.', 'error'); return; }
             showAdminToast(`Usunięto kategorię ${name}.`);
@@ -1794,7 +2225,7 @@ npm start</code></pre>
                 body: JSON.stringify({ placement: placement ? placement.value : 'top' })
             });
             const result = await res.json().catch(() => ({}));
-            if (!res.ok) { alert(result.message || 'Nie udało się zapisać ustawień reklamy.'); return; }
+            if (!res.ok) { uiAlert(result.message || 'Nie udało się zapisać ustawień reklamy.'); return; }
             await loadBanners();
         }
 
@@ -1827,7 +2258,7 @@ npm start</code></pre>
         }
 
         async function deleteBanner(id) {
-            if(confirm('Usunąć baner?')) {
+            if(await uiConfirm('Usunąć baner?')) {
                 await fetch(`${API_URL}/banners/${id}`, { method: 'DELETE' });
                 loadBanners();
             }
@@ -1837,11 +2268,13 @@ npm start</code></pre>
         let pluginCatalogCache = [];
 
         function setPluginCatalogStatus(message, isError = false) {
-            const box = document.getElementById('pluginCatalogStatus');
-            if (!box) return;
-            if (!message) { box.className = 'alert d-none py-2 px-3 small mb-3'; box.textContent = ''; return; }
-            box.className = `alert ${isError ? 'alert-danger' : 'alert-success'} py-2 px-3 small mb-3`;
-            box.textContent = message;
+            for (const id of ['pluginCatalogStatus', 'pluginSettingsStatus']) {
+                const box = document.getElementById(id);
+                if (!box) continue;
+                if (!message) { box.className = 'alert d-none py-2 px-3 small mb-3'; box.textContent = ''; continue; }
+                box.className = `alert ${isError ? 'alert-danger' : 'alert-success'} py-2 px-3 small mb-3`;
+                box.textContent = message;
+            }
         }
 
         function pluginStatusBadge(plugin) {
@@ -1884,17 +2317,213 @@ npm start</code></pre>
             }).join('');
         }
 
+        const PLUGIN_PERMISSION_META = {
+            'settings:read': { label: 'Odczyt ustawień sklepu', desc: 'Pozwala odczytać nazwę sklepu, walutę i konfigurację.' },
+            'settings:write': { label: 'Zmiana ustawień sklepu', desc: 'Pozwala modyfikować wybrane ustawienia aplikacji.' },
+            'transaction:read': { label: 'Podgląd transakcji', desc: 'Dostęp do odczytu paragonów i statusów płatności.' },
+            'transaction:write': { label: 'Tworzenie i zapis transakcji', desc: 'Pozwala zatwierdzać lub aktualizować przebieg płatności.' },
+            'employees:read': { label: 'Podgląd listy pracowników', desc: 'Odczyt listy kasjerów i ról (bez kodów PIN).' },
+            'media:write': { label: 'Zarządzanie mediami i banerami', desc: 'Dodawanie lub odtwarzanie materiałów na ekranach sklepu.' },
+            'loyalty:read': { label: 'Odczyt kart lojalnościowych', desc: 'Sprawdzanie numerów i statusu kart klientów.' },
+            'receipts:read': { label: 'Odczyt e-paragonów', desc: 'Pobieranie elektronicznych paragonów powiązanych z kartą.' },
+            'customer:auth': { label: 'Logowanie i rejestracja klienta', desc: 'Obsługa sesji oraz kodu PIN w panelu klienta.' },
+            'routes:register': { label: 'Własne trasy i widoki webowe', desc: 'Rejestracja dodatkowych stron i endpointów HTTP w serwerze.' }
+        };
+
+        function formatPluginPermission(permission) {
+            return PLUGIN_PERMISSION_META[permission]?.label || permission;
+        }
+
+        function formatPluginPermissionDesc(permission) {
+            return PLUGIN_PERMISSION_META[permission]?.desc || 'Uprawnienie zadeklarowane w manifeście wtyczki.';
+        }
+
+        function togglePluginRegistryConfig(forceShow) {
+            const panel = document.getElementById('pluginRegistryConfigPanel');
+            if (!panel) return;
+            const show = forceShow === undefined ? panel.classList.contains('d-none') : Boolean(forceShow);
+            panel.classList.toggle('d-none', !show);
+        }
+
+        async function savePluginRegistryUrl() {
+            const url = (document.getElementById('pluginRegistryUrlInput')?.value || '').trim();
+            if (!url) {
+                showPluginCatalogStatus('Podaj poprawny adres URL rejestru wtyczek.', 'warning');
+                return;
+            }
+            const currentRes = await fetch(`${API_URL}/settings`);
+            const current = currentRes.ok ? await currentRes.json() : {};
+            const saveRes = await fetch(`${API_URL}/settings`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...current, pluginRegistryUrl: url })
+            });
+            if (!saveRes.ok) {
+                showPluginCatalogStatus('Nie udało się zapisać adresu rejestru.', 'danger');
+                return;
+            }
+            togglePluginRegistryConfig(false);
+            showPluginCatalogStatus('Zapisano adres rejestru wtyczek i odświeżam katalog.', 'success');
+            await loadPlugins(true);
+        }
+
+        let activePluginSettingsId = null;
+        let activeGalleryScreenshots = [];
+
+        function selectPluginGallerySlide(index) {
+            const shot = activeGalleryScreenshots[index];
+            const mainImg = document.getElementById('pluginGalleryMainImg');
+            const captionEl = document.getElementById('pluginGalleryCaption');
+            if (mainImg && shot) {
+                mainImg.src = shot.url;
+                mainImg.alt = shot.caption || 'Zrzut ekranu wtyczki';
+            }
+            if (captionEl && shot) {
+                captionEl.textContent = shot.caption || '';
+                captionEl.classList.toggle('d-none', !shot.caption);
+            }
+            document.querySelectorAll('.plugin-gallery-thumb').forEach((btn, idx) => {
+                btn.classList.toggle('active', idx === index);
+            });
+        }
+
+        function openPluginSettings(pluginId) {
+            const plugin = pluginCatalogCache.find(item => item.id === pluginId);
+            if (!plugin) return;
+            activePluginSettingsId = pluginId;
+            const catalogView = document.getElementById('pluginCatalogView');
+            const settingsView = document.getElementById('pluginSettingsView');
+            if (!catalogView || !settingsView) return;
+            catalogView.classList.add('d-none');
+            settingsView.classList.remove('d-none');
+
+            const perms = Array.isArray(plugin.permissions) ? plugin.permissions : [];
+            const hasConfig = Object.keys(plugin.configSchema || {}).length > 0;
+            settingsView.innerHTML = `
+                <div class="admin-page-header">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="closePluginSettings()">← Powrót do katalogu</button>
+                        <div>
+                            <h3 class="mb-0">Ustawienia wtyczki: ${escapeHtml(plugin.name || plugin.id)}</h3>
+                            <div class="small text-muted"><code>${escapeHtml(plugin.id)}</code> · wersja ${escapeHtml(plugin.version || '—')}</div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 align-items-center">
+                        ${pluginStatusBadge(plugin)}
+                        ${plugin.installed && plugin.enabled && plugin.launchUrl ? `<a class="btn btn-sm btn-outline-primary" href="${escapeHtml(plugin.launchUrl)}" target="_blank" rel="noopener">Otwórz ekran ↗</a>` : ''}
+                    </div>
+                </div>
+                <div id="pluginSettingsStatus" class="alert d-none py-2 px-3 small mb-3" role="status"></div>
+                <div class="row g-4">
+                    <div class="col-lg-8">
+                        <div class="card p-4">
+                            <h5 class="mb-2">Konfiguracja modułu</h5>
+                            ${hasConfig
+                                ? `<div class="mb-3">${pluginConfigControls(plugin)}</div>
+                                   <button type="button" class="btn btn-primary" onclick="savePluginConfig('${escapeHtml(plugin.id)}')">💾 Zapisz ustawienia wtyczki</button>`
+                                : '<p class="text-muted mb-0">Ta wtyczka nie posiada dodatkowych opcji konfiguracyjnych.</p>'}
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <div class="card p-4">
+                            <h6>Informacje i akcje</h6>
+                            <p class="small text-muted mb-3">${escapeHtml(plugin.description || 'Brak opisu.')}</p>
+                            <div class="d-grid gap-2 mb-3">
+                                ${plugin.enabled
+                                    ? `<button type="button" class="btn btn-sm btn-outline-warning" onclick="disablePlugin('${escapeHtml(plugin.id)}')">Wyłącz wtyczkę</button>`
+                                    : `<button type="button" class="btn btn-sm btn-outline-success" onclick="enablePlugin('${escapeHtml(plugin.id)}')">Włącz wtyczkę</button>`}
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openPluginDetails('${escapeHtml(plugin.id)}')">🖼 Szczegóły i zrzuty ekranu</button>
+                            </div>
+                            <div class="small fw-semibold mb-1">Uprawnienia (${perms.length})</div>
+                            ${perms.length
+                                ? `<div class="d-flex flex-wrap gap-1">${perms.map(p => `<span class="badge bg-light text-dark border" title="${escapeHtml(p)}">${escapeHtml(formatPluginPermission(p))}</span>`).join('')}</div>`
+                                : '<span class="small text-muted">Brak dodatkowych uprawnień.</span>'}
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        function closePluginSettings() {
+            activePluginSettingsId = null;
+            document.getElementById('pluginSettingsView')?.classList.add('d-none');
+            document.getElementById('pluginCatalogView')?.classList.remove('d-none');
+        }
+
+        function openPluginDetails(pluginId, initialSlide = 0) {
+            const plugin = pluginCatalogCache.find(item => item.id === pluginId);
+            if (!plugin) return;
+            document.getElementById('pluginDetailsTitle').textContent = `${plugin.name || plugin.id} (v${plugin.version || '—'})`;
+            const shots = Array.isArray(plugin.screenshots) ? plugin.screenshots : [];
+            activeGalleryScreenshots = shots;
+            const galleryHtml = shots.length
+                ? `<div class="mb-3">
+                        <div class="plugin-gallery-stage">
+                            <img id="pluginGalleryMainImg" src="${escapeHtml(shots[initialSlide]?.url || shots[0].url)}" alt="Zrzut ekranu wtyczki">
+                            <div id="pluginGalleryCaption" class="small text-muted mt-2 ${shots[initialSlide]?.caption ? '' : 'd-none'}">${escapeHtml(shots[initialSlide]?.caption || '')}</div>
+                        </div>
+                        ${shots.length > 1 ? `<div class="plugin-gallery-thumbs">${shots.map((shot, idx) => `
+                            <button type="button" class="plugin-gallery-thumb ${idx === initialSlide ? 'active' : ''}" onclick="selectPluginGallerySlide(${idx})" title="${escapeHtml(shot.caption || `Zrzut ${idx + 1}`)}">
+                                <img src="${escapeHtml(shot.url)}" alt="Miniatura ${idx + 1}">
+                            </button>`).join('')}</div>` : ''}
+                   </div>`
+                : '';
+            const perms = Array.isArray(plugin.permissions) ? plugin.permissions : [];
+            const permsHtml = perms.length
+                ? `<ul class="list-group list-group-flush border rounded">${perms.map(permission => `
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <strong>${escapeHtml(formatPluginPermission(permission))}</strong>
+                            <code class="small text-muted">${escapeHtml(permission)}</code>
+                        </div>
+                        <div class="small text-muted">${escapeHtml(formatPluginPermissionDesc(permission))}</div>
+                    </li>`).join('')}</ul>`
+                : '<p class="small text-muted mb-0">Wtyczka nie wymaga dodatkowych uprawnień.</p>';
+            document.getElementById('pluginDetailsBody').innerHTML = `
+                ${galleryHtml}
+                <p class="mb-3">${escapeHtml(plugin.description || 'Brak opisu.')}</p>
+                <div class="row g-2 small mb-3">
+                    <div class="col-sm-6"><strong>Identyfikator:</strong> <code>${escapeHtml(plugin.id)}</code></div>
+                    <div class="col-sm-6"><strong>Wersja:</strong> ${escapeHtml(plugin.version || '—')}</div>
+                    <div class="col-sm-6"><strong>Autor:</strong> ${escapeHtml(plugin.author || '—')}</div>
+                    <div class="col-sm-6"><strong>Licencja:</strong> ${escapeHtml(plugin.license || '—')}</div>
+                    <div class="col-sm-6"><strong>Wymagana wersja kasy:</strong> v${escapeHtml(plugin.minAppVersion || '1.0.0')}</div>
+                    <div class="col-sm-6"><strong>Źródło:</strong> ${plugin.bundled ? 'Dołączona do aplikacji' : (plugin.remote ? (plugin.verified ? 'Rejestr zdalny (zweryfikowana)' : 'Rejestr zdalny (społecznościowa)') : 'Lokalna / paczka ZIP')}</div>
+                </div>
+                <h6 class="mb-2">Uprawnienia wtyczki (${perms.length})</h6>
+                ${permsHtml}`;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('pluginDetailsModal')).show();
+        }
+
         function renderPluginsCatalog() {
             const list = document.getElementById('pluginsList');
             if (!list) return;
+            const statsEl = document.getElementById('pluginCatalogStats');
+            if (statsEl) {
+                const total = pluginCatalogCache.length;
+                const installedCount = pluginCatalogCache.filter(p => p.installed).length;
+                const enabledCount = pluginCatalogCache.filter(p => p.installed && p.enabled).length;
+                const updatesCount = pluginCatalogCache.filter(p => p.updateAvailable).length;
+                statsEl.innerHTML = `
+                    <div class="col-6 col-md-3"><div class="card p-2 text-center"><div class="small text-muted">W katalogu</div><strong class="fs-5">${total}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="card p-2 text-center"><div class="small text-muted">Zainstalowane</div><strong class="fs-5">${installedCount}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="card p-2 text-center"><div class="small text-muted">Aktywne</div><strong class="fs-5 text-success">${enabledCount}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="card p-2 text-center"><div class="small text-muted">Aktualizacje</div><strong class="fs-5 ${updatesCount ? 'text-warning' : ''}">${updatesCount}</strong></div></div>`;
+            }
+
             const filter = document.getElementById('pluginFilter')?.value || 'all';
+            const sourceFilter = document.getElementById('pluginSourceFilter')?.value || 'all';
             const query = (document.getElementById('pluginSearch')?.value || '').trim().toLowerCase();
             const plugins = pluginCatalogCache.filter(plugin => {
                 if (filter === 'enabled' && !(plugin.installed && plugin.enabled)) return false;
                 if (filter === 'installed' && !plugin.installed) return false;
                 if (filter === 'available' && plugin.installed) return false;
+                if (filter === 'updates' && !plugin.updateAvailable) return false;
+                if (sourceFilter === 'bundled' && !plugin.bundled) return false;
+                if (sourceFilter === 'remote' && !(plugin.remote && !plugin.bundled)) return false;
+                if (sourceFilter === 'local' && (plugin.bundled || plugin.remote)) return false;
                 if (query) {
-                    const hay = `${plugin.id} ${plugin.name} ${plugin.description} ${plugin.author}`.toLowerCase();
+                    const permLabels = (plugin.permissions || []).map(formatPluginPermission).join(' ');
+                    const hay = `${plugin.id} ${plugin.name} ${plugin.description} ${plugin.author} ${permLabels}`.toLowerCase();
                     if (!hay.includes(query)) return false;
                 }
                 return true;
@@ -1915,6 +2544,14 @@ npm start</code></pre>
                     plugin.author ? `autor: ${escapeHtml(plugin.author)}` : '',
                     plugin.license ? escapeHtml(plugin.license) : ''
                 ].filter(Boolean).join(' · ');
+                const perms = Array.isArray(plugin.permissions) ? plugin.permissions : [];
+                const shots = Array.isArray(plugin.screenshots) ? plugin.screenshots : [];
+                const thumbsHtml = shots.length
+                    ? `<div class="plugin-thumbs-row">${shots.slice(0, 3).map((shot, idx) => `
+                        <button type="button" class="plugin-thumb-btn" onclick="openPluginDetails('${escapeHtml(plugin.id)}', ${idx})" title="${escapeHtml(shot.caption || 'Powiększ zrzut ekranu')}">
+                            <img src="${escapeHtml(shot.url)}" alt="${escapeHtml(shot.caption || 'Zrzut ekranu')}">
+                        </button>`).join('')}${shots.length > 3 ? `<button type="button" class="btn btn-sm btn-light border" onclick="openPluginDetails('${escapeHtml(plugin.id)}', 3)">+${shots.length - 3}</button>` : ''}</div>`
+                    : '';
                 return `
                 <div class="col-md-6">
                     <div class="card h-100">
@@ -1927,13 +2564,13 @@ npm start</code></pre>
                                 ${pluginStatusBadge(plugin)}
                             </div>
                             <p class="small mt-2 mb-2">${escapeHtml(plugin.description || '')}</p>
-                            <div class="d-flex flex-wrap gap-1 mb-1">
+                            <div class="d-flex flex-wrap gap-1 mb-2">
                                 ${plugin.bundled ? '<span class="badge bg-info text-dark">dołączona do aplikacji</span>' : (plugin.remote ? (plugin.verified ? '<span class="badge bg-primary">zdalna · zweryfikowana</span>' : '<span class="badge bg-secondary">zdalna · społecznościowa</span>') : '<span class="badge bg-light text-dark border">lokalna</span>')}
                                 ${plugin.compatible === false ? `<span class="badge bg-danger">wymaga v${escapeHtml(plugin.minAppVersion)}</span>` : ''}
                                 ${plugin.updateAvailable ? `<span class="badge bg-warning text-dark">aktualizacja do v${escapeHtml(plugin.latestVersion)}</span>` : ''}
-                                ${(plugin.permissions || []).map(permission => `<span class="badge bg-light text-dark border">${escapeHtml(permission)}</span>`).join('')}
                             </div>
-                            ${pluginConfigControls(plugin)}
+                            ${perms.length ? `<div class="small text-muted mb-1">Uprawnienia:</div><div class="d-flex flex-wrap gap-1 mb-1">${perms.map(permission => `<span class="badge bg-light text-dark border" title="${escapeHtml(permission)}">${escapeHtml(formatPluginPermission(permission))}</span>`).join('')}</div>` : ''}
+                            ${thumbsHtml}
                         </div>
                         <div class="card-footer d-flex gap-2 flex-wrap align-items-center">
                             ${plugin.installed
@@ -1943,7 +2580,8 @@ npm start</code></pre>
                                 : `<button class="btn btn-sm btn-primary" onclick="installPlugin('${escapeHtml(plugin.id)}')" ${plugin.compatible === false ? 'disabled' : ''}>${plugin.remote && !plugin.bundled ? '⬇ Pobierz i zainstaluj' : 'Zainstaluj'}</button>`}
                             ${plugin.updateAvailable ? `<button class="btn btn-sm btn-warning" onclick="installPlugin('${escapeHtml(plugin.id)}')">Aktualizuj do v${escapeHtml(plugin.latestVersion)}</button>` : ''}
                             ${plugin.installed && !plugin.bundled ? '<button class="btn btn-sm btn-outline-danger" onclick="uninstallPlugin(\'' + escapeHtml(plugin.id) + '\')">Odinstaluj</button>' : ''}
-                            ${hasConfig ? '<button class="btn btn-sm btn-outline-secondary" onclick="savePluginConfig(\'' + escapeHtml(plugin.id) + '\')">Zapisz konfigurację</button>' : ''}
+                            ${hasConfig ? `<button class="btn btn-sm btn-outline-primary" onclick="openPluginSettings('${escapeHtml(plugin.id)}')">⚙ Ustawienia</button>` : ''}
+                            <button class="btn btn-sm btn-outline-secondary" onclick="openPluginDetails('${escapeHtml(plugin.id)}')">Szczegóły</button>
                             ${plugin.installed && plugin.enabled && plugin.launchUrl ? `<a class="btn btn-sm btn-outline-primary ms-auto" href="${escapeHtml(plugin.launchUrl)}" target="_blank" rel="noopener">Otwórz ekran ↗</a>` : ''}
                         </div>
                     </div>
@@ -1958,6 +2596,8 @@ npm start</code></pre>
                 const response = await fetch(`${API_URL}/plugins${forceRefresh ? '?refresh=1' : ''}`);
                 const result = await response.json();
                 pluginCatalogCache = Array.isArray(result.data) ? result.data : [];
+                const regInput = document.getElementById('pluginRegistryUrlInput');
+                if (regInput && result.registry?.url) regInput.value = result.registry.url;
                 const regInfo = document.getElementById('pluginRegistryInfo');
                 if (regInfo && result.registry) {
                     regInfo.innerHTML = result.registry.offline
@@ -1967,6 +2607,13 @@ npm start</code></pre>
                 const navPlug = document.getElementById('navCountPlugins');
                 if (navPlug) navPlug.textContent = String(pluginCatalogCache.filter(p => p.installed && p.enabled).length);
                 renderPluginsCatalog();
+                if (activePluginSettingsId) {
+                    if (pluginCatalogCache.some(p => p.id === activePluginSettingsId && p.installed)) {
+                        openPluginSettings(activePluginSettingsId);
+                    } else {
+                        closePluginSettings();
+                    }
+                }
             } catch (error) {
                 list.innerHTML = '<div class="col-12"><p class="text-danger mb-0">Nie udało się pobrać katalogu wtyczek.</p></div>';
             }
@@ -2011,7 +2658,7 @@ npm start</code></pre>
         }
 
         async function uninstallPlugin(id) {
-            if (!confirm('Odinstalować wtyczkę?')) return;
+            if (!(await uiConfirm('Odinstalować wtyczkę?'))) return;
             const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' });
             const result = await response.json();
             if (!response.ok) { setPluginCatalogStatus(result.message || 'Nie udało się odinstalować wtyczki.', true); return; }
@@ -2034,8 +2681,8 @@ npm start</code></pre>
             });
             const result = await response.json();
             if (!response.ok) { setPluginCatalogStatus(result.message || 'Nie udało się zapisać konfiguracji.', true); return; }
-            setPluginCatalogStatus(`Zapisano konfigurację wtyczki ${id}.`);
             await loadPlugins();
+            setPluginCatalogStatus(`Zapisano konfigurację wtyczki ${id}.`);
         }
 
         async function loadVoiceMessages() {
@@ -2127,7 +2774,7 @@ npm start</code></pre>
             const response = editing
                 ? await fetch(`${API_URL}/products/${encodeURIComponent(editing)}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
                 : await fetch(`${API_URL}/products`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
-            if (!response.ok) { const result = await response.json(); alert(result.message || 'Nie udało się zapisać produktu.'); return; }
+            if (!response.ok) { const result = await response.json(); uiAlert(result.message || 'Nie udało się zapisać produktu.'); return; }
             bootstrap.Modal.getInstance(document.getElementById('addProductModal')).hide();
             editingProductBarcode = null;
             loadProducts();
@@ -2137,7 +2784,7 @@ npm start</code></pre>
             const res = await fetch(`${API_URL}/products`);
             const products = await res.json();
             const product = products.find(item => item.barcode === barcode);
-            if (!product) { alert('Nie znaleziono produktu.'); return; }
+            if (!product) { uiAlert('Nie znaleziono produktu.'); return; }
             editingProductBarcode = barcode;
             const form = document.getElementById('productForm');
             form.elements.barcode.value = product.barcode || '';
@@ -2164,22 +2811,150 @@ npm start</code></pre>
             document.querySelector('#addProductModal .modal-header h5').textContent = 'Produkt';
         });
 
-        async function deleteProduct(b) { if(confirm('Usunąć?')) { await fetch(`${API_URL}/products/${b}`, {method:'DELETE'}); loadProducts(); } }
-        async function loadLoyaltyCards() { 
-            const res = await fetch(`${API_URL}/loyalty-cards`); const cards = await res.json();
-            document.getElementById('cardsTableBody').innerHTML = cards.map(card => {
+        async function deleteProduct(b) { if(await uiConfirm('Usunąć?')) { await fetch(`${API_URL}/products/${b}`, {method:'DELETE'}); loadProducts(); } }
+        let loyaltyCardsCache = [];
+        let editingLoyaltyCardCode = '';
+
+        async function loadLoyaltyCards() {
+            const res = await fetch(`${API_URL}/loyalty-cards`);
+            const raw = await res.json();
+            loyaltyCardsCache = Array.isArray(raw) ? raw : [];
+            renderLoyaltyCardsTable();
+        }
+
+        function renderLoyaltyCardsTable() {
+            const statsEl = document.getElementById('cardsStats');
+            if (statsEl) {
+                const total = loyaltyCardsCache.length;
+                const activeCount = loyaltyCardsCache.filter(c => c.active !== false).length;
+                const blockedCount = total - activeCount;
+                const totalPoints = loyaltyCardsCache.reduce((sum, c) => sum + Number(c.points || 0), 0);
+                statsEl.innerHTML = `
+                    <div class="col-6 col-md-3"><div class="card p-2 text-center"><div class="small text-muted">Wszystkie karty</div><strong class="fs-5">${total}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="card p-2 text-center"><div class="small text-muted">Aktywne</div><strong class="fs-5 text-success">${activeCount}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="card p-2 text-center"><div class="small text-muted">Zablokowane</div><strong class="fs-5 ${blockedCount ? 'text-danger' : ''}">${blockedCount}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="card p-2 text-center"><div class="small text-muted">Suma punktów</div><strong class="fs-5">${totalPoints}</strong></div></div>`;
+            }
+
+            const query = (document.getElementById('cardsSearchInput')?.value || '').trim().toLowerCase();
+            const statusFilter = document.getElementById('cardsStatusFilter')?.value || 'all';
+            const filtered = loyaltyCardsCache.filter(card => {
+                const isActive = card.active !== false;
+                if (statusFilter === 'active' && !isActive) return false;
+                if (statusFilter === 'blocked' && isActive) return false;
+                if (query) {
+                    const hay = `${card.code || ''} ${card.label || ''} ${card.notes || ''}`.toLowerCase();
+                    if (!hay.includes(query)) return false;
+                }
+                return true;
+            });
+
+            const tbody = document.getElementById('cardsTableBody');
+            if (!tbody) return;
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Brak kart spełniających kryteria.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = filtered.map(card => {
                 const code = typeof card === 'string' ? card : card.code;
                 const label = typeof card === 'string' ? '' : (card.label || '');
-                return `<tr><td><code>${escapeHtml(code)}</code></td><td>${escapeHtml(label) || '—'}</td><td class="text-end text-nowrap"><button class="btn btn-outline-secondary btn-sm" data-reset-pin="${escapeHtml(code)}">Resetuj PIN portalu</button> <button class="btn btn-outline-primary btn-sm" data-edit-card="${escapeHtml(code)}">Edytuj</button> <button class="btn btn-danger btn-sm" data-card-barcode="${escapeHtml(code)}">Usuń</button></td></tr>`;
+                const notes = typeof card === 'string' ? '' : (card.notes || '');
+                const active = typeof card === 'string' ? true : (card.active !== false);
+                const points = typeof card === 'string' ? 0 : Number(card.points || 0);
+                return `<tr>
+                    <td><code>${escapeHtml(code)}</code></td>
+                    <td>
+                        <div class="fw-semibold">${escapeHtml(label) || '—'}</div>
+                        ${notes ? `<div class="small text-muted">${escapeHtml(notes)}</div>` : ''}
+                    </td>
+                    <td><span class="badge ${active ? 'bg-success' : 'bg-danger'}">${active ? 'Aktywna' : 'Zablokowana'}</span></td>
+                    <td><span class="badge bg-light text-dark border">${points} pkt</span></td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-sm ${active ? 'btn-outline-warning' : 'btn-outline-success'}" data-toggle-card="${escapeHtml(code)}" data-active="${active ? 'true' : 'false'}">${active ? 'Zablokuj' : 'Odblokuj'}</button>
+                        <button class="btn btn-outline-secondary btn-sm" data-reset-pin="${escapeHtml(code)}">PIN portalu</button>
+                        <button class="btn btn-outline-primary btn-sm" data-edit-card="${escapeHtml(code)}">Edytuj</button>
+                        <button class="btn btn-danger btn-sm" data-card-barcode="${escapeHtml(code)}">Usuń</button>
+                    </td>
+                </tr>`;
             }).join('');
-            document.getElementById('cardsTableBody').onclick = event => {
+
+            tbody.onclick = event => {
+                const toggleBtn = event.target.closest('[data-toggle-card]');
+                if (toggleBtn) { toggleLoyaltyCardActive(toggleBtn.dataset.toggleCard, toggleBtn.dataset.active !== 'true'); return; }
                 const resetBtn = event.target.closest('[data-reset-pin]');
                 if (resetBtn) { resetCustomerPin(resetBtn.dataset.resetPin); return; }
                 const editButton = event.target.closest('[data-edit-card]');
-                if (editButton) { editLoyaltyCard(editButton.dataset.editCard); return; }
+                if (editButton) { openLoyaltyCardModal(editButton.dataset.editCard); return; }
                 const button = event.target.closest('[data-card-barcode]');
                 if (button) deleteLoyaltyCard(button.dataset.cardBarcode);
             };
+        }
+
+        function generateLoyaltyCardCode() {
+            const rand = Math.floor(100000 + Math.random() * 900000);
+            document.getElementById('loyaltyCardCode').value = `LOYALTY-${rand}`;
+        }
+
+        function editLoyaltyCard(code) { return openLoyaltyCardModal(code); }
+
+        function openLoyaltyCardModal(code = '') {
+            editingLoyaltyCardCode = code || '';
+            const existing = code ? loyaltyCardsCache.find(c => c.code === code) : null;
+            document.getElementById('loyaltyCardModalTitle').textContent = existing ? `Edycja karty ${code}` : 'Nowa karta klienta';
+            const codeInput = document.getElementById('loyaltyCardCode');
+            codeInput.value = existing ? existing.code : '';
+            codeInput.readOnly = Boolean(existing);
+            document.getElementById('loyaltyCardGenerateBtn').disabled = Boolean(existing);
+            document.getElementById('loyaltyCardLabel').value = existing ? (existing.label || '') : '';
+            document.getElementById('loyaltyCardPoints').value = existing ? Number(existing.points || 0) : 0;
+            document.getElementById('loyaltyCardActive').checked = existing ? (existing.active !== false) : true;
+            document.getElementById('loyaltyCardNotes').value = existing ? (existing.notes || '') : '';
+            const err = document.getElementById('loyaltyCardModalError');
+            err.classList.add('d-none');
+            err.textContent = '';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('loyaltyCardModal')).show();
+        }
+
+        async function saveLoyaltyCardForm() {
+            const code = document.getElementById('loyaltyCardCode').value.trim();
+            const label = document.getElementById('loyaltyCardLabel').value.trim();
+            const points = Number(document.getElementById('loyaltyCardPoints').value || 0);
+            const active = document.getElementById('loyaltyCardActive').checked;
+            const notes = document.getElementById('loyaltyCardNotes').value.trim();
+            const err = document.getElementById('loyaltyCardModalError');
+            err.classList.add('d-none');
+
+            const isEdit = Boolean(editingLoyaltyCardCode);
+            const url = isEdit
+                ? `${API_URL}/loyalty-cards/${encodeURIComponent(editingLoyaltyCardCode)}`
+                : `${API_URL}/loyalty-cards`;
+            const res = await fetch(url, {
+                method: isEdit ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(isEdit ? { label, points, active, notes } : { barcode: code, label, points, active, notes })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                err.textContent = data.message || 'Nie udało się zapisać karty.';
+                err.classList.remove('d-none');
+                return;
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('loyaltyCardModal')).hide();
+            await loadLoyaltyCards();
+        }
+
+        async function toggleLoyaltyCardActive(code, active) {
+            const res = await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(code)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ active })
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                uiAlert(data.message || 'Nie udało się zmienić statusu karty.');
+                return;
+            }
+            await loadLoyaltyCards();
         }
         let activeCustomerPinCard = '';
         function resetCustomerPin(code) {
@@ -2216,15 +2991,11 @@ npm start</code></pre>
                 resBox.innerHTML = `Nowy PIN dla karty <code>${escapeHtml(code)}</code>: <strong class="fs-5 ms-1">${escapeHtml(data.pin)}</strong>`;
             }
         }
-        async function editLoyaltyCard(code) {
-            const label = prompt('Opis karty (np. nazwa programu lojalnościowego):', '');
-            if (label === null) return;
-            const res = await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(code)}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({label})});
-            if (!res.ok) { const result = await res.json(); alert(result.message || 'Nie udało się zapisać karty.'); return; }
+        async function deleteLoyaltyCard(b) {
+            if (!(await uiConfirm(`Usunąć kartę ${b}?`))) return;
+            await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(b)}`, {method:'DELETE'});
             loadLoyaltyCards();
         }
-        async function addLoyaltyCard() { const b = document.getElementById('newCardBarcode').value; const res = await fetch(`${API_URL}/loyalty-cards`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({barcode:b})}); if (!res.ok) alert('Kod karty może zawierać tylko litery, cyfry, kropkę, myślnik i podkreślenie.'); loadLoyaltyCards(); }
-        async function deleteLoyaltyCard(b) { await fetch(`${API_URL}/loyalty-cards/${encodeURIComponent(b)}`, {method:'DELETE'}); loadLoyaltyCards(); }
         let employeesCache = [];
         async function loadEmployees() {
             const res = await fetch(`${API_URL}/employees`); const data = await res.json();
@@ -2282,13 +3053,13 @@ npm start</code></pre>
         }
         async function setEmployeeActive(id, active) {
             const employee = employeesCache.find(item => item.id === id);
-            if (!employee || !confirm(`${active ? 'Aktywować' : 'Dezaktywować'} pracownika ${employee.name}?`)) return;
+            if (!employee || !(await uiConfirm(`${active ? 'Aktywować' : 'Dezaktywować'} pracownika ${employee.name}?`))) return;
             const response = await fetch(`${API_URL}/employees/${encodeURIComponent(id)}`, {
                 method: 'PUT', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: employee.name, role: employee.role, active })
             });
             const result = await response.json();
-            if (!response.ok) return alert(result.message || 'Nie udało się zmienić statusu pracownika.');
+            if (!response.ok) return uiAlert(result.message || 'Nie udało się zmienić statusu pracownika.');
             await loadEmployees();
         }
         document.getElementById('newEmployeeRole').addEventListener('change', event => {
@@ -2336,6 +3107,19 @@ npm start</code></pre>
                     document.getElementById('settingDefaultVat').value = data.defaultVat ?? 23;
                     document.getElementById('settingUiSounds').checked = data.uiSounds !== false;
                     document.getElementById('settingUpdateChannel').value = data.updateChannel || 'lts';
+                    const themesCfg = data.themes && typeof data.themes === 'object' ? data.themes : {};
+                    document.getElementById('settingThemePos').value = themesCfg.pos || 'classic';
+                    document.getElementById('settingThemeAdmin').value = themesCfg.admin || 'classic';
+                    document.getElementById('settingThemeTerminal').value = themesCfg.terminal || 'classic';
+                    document.getElementById('settingTerminalModel').value = data.terminalModel || 'desk-700';
+                    const custom = themesCfg.custom && typeof themesCfg.custom === 'object' ? themesCfg.custom : {};
+                    const hasCustom = !!(custom.primary || custom.bg || custom.surface || custom.text);
+                    document.getElementById('settingThemeCustomEnabled').checked = hasCustom;
+                    document.getElementById('settingThemeCustomPrimary').value = custom.primary || '#1d4ed8';
+                    document.getElementById('settingThemeCustomBg').value = custom.bg || '#f1f5f9';
+                    document.getElementById('settingThemeCustomSurface').value = custom.surface || '#ffffff';
+                    document.getElementById('settingThemeCustomText').value = custom.text || '#0f172a';
+                    if (window.SCSTheme) window.SCSTheme.applyTheme('admin', themesCfg.admin || 'classic', hasCustom ? custom : {});
                     document.getElementById('currentLogoPreview').src = (data.logoPath || '/assets/self-checkout.svg') + '?t=' + Date.now();
                 }
 
@@ -2396,7 +3180,7 @@ npm start</code></pre>
             document.getElementById('announcementsList').querySelectorAll('[data-preview-announcement]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const audio = new Audio(`${btn.dataset.previewAnnouncement}?t=${Date.now()}`);
-                    audio.play().catch(() => alert('Nie udało się odtworzyć nagrania.'));
+                    audio.play().catch(() => uiAlert('Nie udało się odtworzyć nagrania.'));
                 });
             });
             document.getElementById('announcementsList').querySelectorAll('[data-broadcast-announcement]').forEach(btn => {
@@ -2427,14 +3211,14 @@ npm start</code></pre>
                     const fd = new FormData();
                     fd.append('audio', input.files[0]);
                     const uploadRes = await fetch(`${API_URL}/announcements/${encodeURIComponent(id)}/audio`, { method: 'POST', body: fd });
-                    if (!uploadRes.ok) { const result = await uploadRes.json(); alert(result.message || 'Nie udało się wgrać nagrania.'); return; }
-                    alert('Nagranie wgrane.');
+                    if (!uploadRes.ok) { const result = await uploadRes.json(); uiAlert(result.message || 'Nie udało się wgrać nagrania.'); return; }
+                    uiAlert('Nagranie wgrane.');
                     loadAnnouncementsList();
                 });
             });
             document.getElementById('announcementsList').querySelectorAll('[data-delete-announcement]').forEach(button => {
                 button.addEventListener('click', async () => {
-                    if (!confirm('Usunąć komunikat?')) return;
+                    if (!(await uiConfirm('Usunąć komunikat?'))) return;
                     await fetch(`${API_URL}/announcements/${encodeURIComponent(button.dataset.deleteAnnouncement)}`, { method: 'DELETE' });
                     announcementSelection = announcementSelection.filter(item => item !== button.dataset.deleteAnnouncement);
                     loadAnnouncementsList();
@@ -2445,9 +3229,9 @@ npm start</code></pre>
         async function addAnnouncement() {
             const label = document.getElementById('newAnnouncementLabel').value.trim();
             const text = document.getElementById('newAnnouncementText').value.trim();
-            if (!label) { alert('Podaj nazwę komunikatu.'); return; }
+            if (!label) { uiAlert('Podaj nazwę komunikatu.'); return; }
             const res = await fetch(`${API_URL}/announcements`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ label, text }) });
-            if (!res.ok) { const result = await res.json(); alert(result.message || 'Nie udało się dodać komunikatu.'); return; }
+            if (!res.ok) { const result = await res.json(); uiAlert(result.message || 'Nie udało się dodać komunikatu.'); return; }
             document.getElementById('newAnnouncementLabel').value = '';
             document.getElementById('newAnnouncementText').value = '';
             loadAnnouncementsList();
@@ -2520,6 +3304,47 @@ sudo firewall-cmd --reload</pre>
             box.innerHTML = blocks.join('');
         }
         
+        function readCustomThemeColors() {
+            if (!document.getElementById('settingThemeCustomEnabled')?.checked) return {};
+            return {
+                primary: document.getElementById('settingThemeCustomPrimary').value,
+                bg: document.getElementById('settingThemeCustomBg').value,
+                surface: document.getElementById('settingThemeCustomSurface').value,
+                text: document.getElementById('settingThemeCustomText').value
+            };
+        }
+
+        function previewAdminTheme() {
+            if (!window.SCSTheme) return;
+            const adminTheme = document.getElementById('settingThemeAdmin').value || 'classic';
+            window.SCSTheme.applyTheme('admin', adminTheme, readCustomThemeColors());
+        }
+
+        function applyAdminThemeToAll() {
+            const adminTheme = document.getElementById('settingThemeAdmin').value || 'classic';
+            document.getElementById('settingThemePos').value = adminTheme;
+            document.getElementById('settingThemeTerminal').value = adminTheme;
+            previewAdminTheme();
+        }
+
+        function resetCustomThemeColors() {
+            document.getElementById('settingThemeCustomEnabled').checked = false;
+            document.getElementById('settingThemeCustomPrimary').value = '#1d4ed8';
+            document.getElementById('settingThemeCustomBg').value = '#f1f5f9';
+            document.getElementById('settingThemeCustomSurface').value = '#ffffff';
+            document.getElementById('settingThemeCustomText').value = '#0f172a';
+            previewAdminTheme();
+        }
+
+        function toggleQuickAdminTheme() {
+            if (!window.SCSTheme) return;
+            const current = document.documentElement.getAttribute('data-theme') || 'classic';
+            const next = current === 'dark' ? 'classic' : 'dark';
+            const adminSelect = document.getElementById('settingThemeAdmin');
+            if (adminSelect) adminSelect.value = next;
+            window.SCSTheme.applyTheme('admin', next, readCustomThemeColors());
+        }
+
                 function readSettingsForm() {
             return {
                 storeName: document.getElementById('settingStoreName').value,
@@ -2529,23 +3354,35 @@ sudo firewall-cmd --reload</pre>
                 defaultVat: document.getElementById('settingDefaultVat').value,
                 uiSounds: document.getElementById('settingUiSounds').checked,
                 updateChannel: document.getElementById('settingUpdateChannel').value,
+                themes: {
+                    pos: document.getElementById('settingThemePos').value || 'classic',
+                    admin: document.getElementById('settingThemeAdmin').value || 'classic',
+                    terminal: document.getElementById('settingThemeTerminal').value || 'classic',
+                    custom: readCustomThemeColors()
+                },
+                terminalModel: document.getElementById('settingTerminalModel').value || 'desk-700',
                 logoPath: document.getElementById('currentLogoPreview').src.split('?')[0].replace(window.location.origin, '')
             };
         }
 
-        async function saveSettings() {
+        async function saveSettings(successMessage = 'Ustawienia zapisane!') {
                         const data = readSettingsForm();
-                    await fetch(`${API_URL}/settings`, {
+                    const res = await fetch(`${API_URL}/settings`, {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
                         body: JSON.stringify(data)
                     });
-                    alert('Ustawienia zapisane!');
+                    if (!res.ok) {
+                        uiAlert('Nie udało się zapisać ustawień.');
+                        return;
+                    }
+                    if (window.SCSTheme) window.SCSTheme.applyTheme('admin', data.themes.admin, data.themes.custom);
+                    uiAlert(successMessage);
                 }
         
                 async function resetSystem() {
-                    if(confirm("CZY NA PEWNO? To usunie wszystkie produkty, transakcje i przywróci domyślne ustawienia!")) {
-                        alert("Funkcja wstrzymana ze względów bezpieczeństwa. Skontaktuj się z deweloperem.");
+                    if(await uiConfirm("CZY NA PEWNO? To usunie wszystkie produkty, transakcje i przywróci domyślne ustawienia!")) {
+                        uiAlert("Funkcja wstrzymana ze względów bezpieczeństwa. Skontaktuj się z deweloperem.");
                     }
                 }
         
@@ -2554,7 +3391,7 @@ sudo firewall-cmd --reload</pre>
         // --- Promocje Placeholder Logic ---
         async function savePromo() {
             const barcode = document.getElementById('promoProductSelect').value;
-            if (!barcode) { alert('Wybierz produkt.'); return; }
+            if (!barcode) { uiAlert('Wybierz produkt.'); return; }
             const body = {
                 barcode,
                 newPrice: parseFloat(document.getElementById('promoNewPrice').value),
@@ -2564,7 +3401,7 @@ sudo firewall-cmd --reload</pre>
             const response = editing
                 ? await fetch(`${API_URL}/promotions/${encodeURIComponent(editing)}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) })
                 : await fetch(`${API_URL}/promotions`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
-            if (!response.ok) { const result = await response.json(); alert(result.message || 'Nie udało się zapisać promocji.'); return; }
+            if (!response.ok) { const result = await response.json(); uiAlert(result.message || 'Nie udało się zapisać promocji.'); return; }
             bootstrap.Modal.getInstance(document.getElementById('addPromoModal')).hide();
             editingPromoBarcode = null;
             loadPromotions();
@@ -2575,7 +3412,7 @@ sudo firewall-cmd --reload</pre>
             const promos = await pRes.json();
             const products = await prodRes.json();
             const promo = promos.find(item => item.barcode === barcode);
-            if (!promo) { alert('Nie znaleziono promocji.'); return; }
+            if (!promo) { uiAlert('Nie znaleziono promocji.'); return; }
             editingPromoBarcode = barcode;
             const select = document.getElementById('promoProductSelect');
             select.innerHTML = products.map(product => `<option value="${escapeHtml(product.barcode)}">${escapeHtml(product.name)}</option>`).join('');

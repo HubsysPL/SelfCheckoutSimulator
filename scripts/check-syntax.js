@@ -4,7 +4,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const projectRoot = path.resolve(__dirname, '..');
-const scripts = ['main.js', 'preload.js', 'server.js', 'server-update-helper.js', 'scripts-js.js', 'scripts/verify-server-bundle.js'];
+const scripts = ['main.js', 'preload.js', 'server.js', 'server-update-helper.js', 'scripts-js.js', 'src/themes.js', 'scripts/verify-server-bundle.js'];
 const adminHtml = fs.readFileSync(path.join(projectRoot, 'public/admin/index.html'), 'utf8');
 const inlineScript = adminHtml.match(/<script>([\s\S]*?)<\/script>/i)?.[1];
 if (!inlineScript) throw new Error('Admin panel inline script was not found.');

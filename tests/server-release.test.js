@@ -314,10 +314,50 @@ test('release smoke: core server features and authorization', async () => {
     });
     assert.equal(loginManual.status, 200, 'customer can log in using manually assigned PIN');
 
+    // Rozbudowa kart klienta: punkty, notatka i blokowanie karty.
+    const cardUpdate = await json('/api/loyalty-cards/CUST-1001', {
+        method: 'PUT',
+        cookie: admin.cookie,
+        body: { label: 'VIP Janek', points: 150, active: false, notes: 'Zgubiona karta' }
+    });
+    assert.equal(cardUpdate.response.status, 200, 'admin can update loyalty card metadata and status');
+    assert.equal(cardUpdate.data.card?.points, 150, 'loyalty card points persist');
+    assert.equal(cardUpdate.data.card?.active, false, 'loyalty card can be blocked');
+    const blockedScan = await json('/api/scan/CUST-1001');
+    assert.equal(blockedScan.data.success, false, 'blocked loyalty card cannot be scanned on POS');
+    assert.equal(blockedScan.data.blocked, true, 'scan reports card as blocked');
+    const blockedLogin = await request('/api/customer/login', {
+        method: 'POST',
+        body: { cardCode: 'CUST-1001', pin: '887766' }
+    });
+    assert.equal(blockedLogin.status, 403, 'blocked loyalty card cannot log into customer portal');
+
     await json('/api/loyalty-cards/CUST-1002', { method: 'DELETE', cookie: admin.cookie });
     await json('/api/plugins/customer-portal', { method: 'DELETE', cookie: admin.cookie });
     await json('/api/loyalty-cards/CUST-1001', { method: 'DELETE', cookie: admin.cookie });
     assert.equal((await request('/klient')).status, 404, 'customer portal returns 404 after uninstall');
+
+    // HUB-401: system motywów (POS, Admin, Terminal).
+    assert.equal((await request('/src/themes.css')).status, 200, 'themes.css is served');
+    assert.equal((await request('/src/themes.js')).status, 200, 'themes.js is served');
+    const prevSettings = (await json('/api/settings')).data;
+    const themedSave = await json('/api/settings', {
+        method: 'POST',
+        cookie: admin.cookie,
+        body: {
+            ...prevSettings,
+            themes: { pos: 'dark', admin: 'emerald', terminal: 'contrast', custom: { primary: '#0ea5e9' } },
+            terminalModel: 'kiosk-pro'
+        }
+    });
+    assert.equal(themedSave.response.status, 200, 'admin can save theme configuration');
+    const afterSettings = (await json('/api/settings')).data;
+    assert.equal(afterSettings.themes?.pos, 'dark', 'saved POS theme persists');
+    assert.equal(afterSettings.themes?.admin, 'emerald', 'saved admin theme persists');
+    assert.equal(afterSettings.themes?.terminal, 'contrast', 'saved terminal theme persists');
+    assert.equal(afterSettings.themes?.custom?.primary, '#0ea5e9', 'saved custom primary color persists');
+    assert.equal(afterSettings.terminalModel, 'kiosk-pro', 'saved terminal model persists');
+    await json('/api/settings', { method: 'POST', cookie: admin.cookie, body: prevSettings });
 
     // Instalacja wtyczki z paczki ZIP (z odrzuceniem ścieżek Zip Slip).
     const AdmZip = require('adm-zip');
@@ -390,8 +430,8 @@ test('release smoke: core server features and authorization', async () => {
     assert.equal((adminMarkupNetwork.match(/class="tab-content"/g) || []).length, 1, 'admin panel has exactly one tab-content container');
     // Panel startowy musi być aktywny, inaczej treść jest niewidoczna.
     assert.ok(/class="tab-pane fade show active"[^>]*id="products"/.test(adminMarkupNetwork), 'products panel starts active');
-    assert.equal((adminMarkupNetwork.match(/role="tabpanel"/g) || []).length, 14, 'every admin panel is a tabpanel');
-    assert.equal((adminMarkupNetwork.match(/role="tab"/g) || []).length, 14, 'every sidebar entry is a tab');
+    assert.equal((adminMarkupNetwork.match(/role="tabpanel"/g) || []).length, 15, 'every admin panel is a tabpanel');
+    assert.equal((adminMarkupNetwork.match(/role="tab"/g) || []).length, 15, 'every sidebar entry is a tab');
     // Klawiatura ekranowa musi być nad modalami, alertami i overlayem aktualizacji.
     const posAppCss = await (await request('/src/app.css')).text();
     const oskBlock = posAppCss.slice(appCss.indexOf('.osk-modal {'), appCss.indexOf('.osk-header'));

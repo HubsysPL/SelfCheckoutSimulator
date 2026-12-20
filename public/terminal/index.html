@@ -4,20 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>hubpay Desk/700 — Terminal płatniczy</title>
+    <link rel="stylesheet" href="/src/themes.css">
+    <script src="/src/themes.js"></script>
+    <script>if (window.SCSTheme) window.SCSTheme.initTheme('terminal');</script>
     <style>
         :root {
             --chassis: #1b2027;
             --chassis-edge: #2c333d;
             --bezel: #0d1015;
-            --screen-bg: #f8fafc;
-            --ink: #0f172a;
-            --muted: #64748b;
+            --screen-bg: var(--scs-terminal-screen, #f8fafc);
+            --ink: var(--scs-terminal-ink, #0f172a);
+            --muted: var(--scs-muted, #64748b);
         }
         * { box-sizing: border-box; }
         body {
             margin: 0;
             min-height: 100vh;
-            background: radial-gradient(circle at top, #1e293b 0%, #090e1a 78%);
+            background: var(--scs-terminal-bg, radial-gradient(circle at top, #1e293b 0%, #090e1a 78%));
             color: #e2e8f0;
             font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
             display: flex;
@@ -72,10 +75,10 @@
             letter-spacing: 0.02em;
             color: #e2e8f0;
         }
-        .bezel-brand span { color: #38bdf8; }
+        .bezel-brand span { color: var(--scs-terminal-accent, #38bdf8); }
         .screen {
-            background: var(--screen-bg);
-            color: var(--ink);
+            background: var(--scs-terminal-screen, var(--screen-bg));
+            color: var(--scs-terminal-ink, var(--ink));
             border-radius: 8px;
             aspect-ratio: 16 / 9;
             width: 100%;
@@ -85,7 +88,7 @@
             position: relative;
         }
         .screen-top {
-            background: #0f172a;
+            background: var(--scs-terminal-topbar, #0f172a);
             color: #e2e8f0;
             padding: 5px 10px;
             font-size: 0.72rem;
@@ -266,9 +269,9 @@
             padding: 3px 0;
             border-bottom: 1px solid #e2e8f0;
         }
-        .cart-split-name { font-weight: 600; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cart-split-name { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .cart-split-sub { font-size: 0.65rem; color: #64748b; }
-        .cart-split-price { font-weight: 700; white-space: nowrap; color: #0f172a; }
+        .cart-split-price { font-weight: 700; white-space: nowrap; color: var(--ink); }
         .cart-split-total {
             background: #1e293b;
             color: #fff;
@@ -310,7 +313,7 @@
         }
         .pay-card-meta { text-align: left; }
         .pay-card-meta .lbl { font-size: 0.82rem; color: #475569; font-weight: 600; }
-        .pay-card-meta .amt { font-size: 1.85rem; font-weight: 800; color: #0f172a; line-height: 1.1; }
+        .pay-card-meta .amt { font-size: 1.85rem; font-weight: 800; color: var(--ink); line-height: 1.1; }
         .pay-card-actions {
             width: 100%;
             display: grid;
@@ -347,7 +350,7 @@
         }
         .pill-card { background: #dbeafe; color: #1e40af; }
         .pill-blik { background: #18181b; color: #fff; }
-        .screen-title { font-size: 1.05rem; font-weight: 700; color: #0f172a; }
+        .screen-title { font-size: 1.05rem; font-weight: 700; color: var(--ink); }
         .screen-sub { font-size: 0.82rem; color: var(--muted); max-width: 360px; }
 
         .pin-dots {
@@ -584,10 +587,57 @@
         }
         .toolbar button { cursor: pointer; }
         .toolbar button:hover { background: #334155; }
+        /* Różne modele terminali płatniczych (HUB-402) */
+        .battery-pill { display: none; font-size: 0.7rem; opacity: 0.9; }
+        .terminal-assembly[data-model="pocket-m50"] { max-width: 340px; }
+        .terminal-assembly[data-model="pocket-m50"] .terminal-head {
+            border-radius: 28px;
+            padding: 14px 14px 16px;
+            background: linear-gradient(170deg, #334155 0%, #1e293b 28%, #0f172a 100%);
+        }
+        .terminal-assembly[data-model="pocket-m50"] .screen { aspect-ratio: 4 / 3; }
+        .terminal-assembly[data-model="pocket-m50"] .terminal-stand-neck,
+        .terminal-assembly[data-model="pocket-m50"] .terminal-stand-base { display: none; }
+        .terminal-assembly[data-model="pocket-m50"] .hw-key { height: 38px; font-size: 0.96rem; }
+        .terminal-assembly[data-model="pocket-m50"] .battery-pill { display: inline; }
+
+        .terminal-assembly[data-model="kiosk-pro"] { max-width: 500px; }
+        .terminal-assembly[data-model="kiosk-pro"] .terminal-head {
+            border-radius: 22px;
+            padding: 16px;
+            background: linear-gradient(175deg, #27272a 0%, #18181b 40%, #09090b 100%);
+        }
+        .terminal-assembly[data-model="kiosk-pro"] .screen { aspect-ratio: 4 / 3; }
+        .terminal-assembly[data-model="kiosk-pro"] .keypad-bay { display: none; }
+        .terminal-assembly[data-model="kiosk-pro"] .chip-slot { margin-top: 8px; }
+
+        /* Ekranowy PIN-on-Glass dla modelu bezklawiaturowego Kiosk/Pro 10 */
+        .touch-pinpad {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            width: 100%;
+            max-width: 260px;
+            margin-top: 4px;
+        }
+        .touch-pin-btn {
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #0f172a;
+            border-radius: 7px;
+            padding: 6px 4px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .touch-pin-btn:active { transform: scale(0.96); }
+        .touch-pin-btn.act-cancel { background: #dc2626; border-color: #b91c1c; color: #fff; }
+        .touch-pin-btn.act-clear { background: #eab308; border-color: #ca8a04; color: #111827; }
+        .touch-pin-btn.act-ok { background: #16a34a; border-color: #15803d; color: #fff; grid-row: span 2; }
     </style>
 </head>
 <body>
-    <div class="terminal-assembly" role="application" aria-label="Symulator terminala płatniczego">
+    <div class="terminal-assembly" id="terminalAssembly" data-model="desk-700" role="application" aria-label="Symulator terminala płatniczego">
         <div class="terminal-head">
             <div class="screen-bezel">
                 <div class="screen">
@@ -597,6 +647,7 @@
                             <span id="posBadge" style="opacity:0.75">POS-01</span>
                         </span>
                         <span class="status-right">
+                            <span class="battery-pill" title="Bateria terminala przenośnego">🔋 94%</span>
                             <span class="wifi-bars" id="wifiIcon" title="Połączenie sieciowe"><span></span><span></span><span></span><span></span></span>
                             <span class="status-icon" title="Szyfrowanie TLS">🔒</span>
                             <span class="status-icon" title="Czytnik zbliżeniowy NFC">📶</span>
@@ -610,7 +661,7 @@
                     </div>
                 </div>
                 <div class="bezel-branding" aria-hidden="true">
-                    <span class="bezel-model">Desk/700</span>
+                    <span class="bezel-model" id="bezelModelLabel">Desk/700</span>
                     <span class="bezel-brand">hub<span>pay</span></span>
                 </div>
             </div>
@@ -663,6 +714,13 @@
     <div class="toolbar">
         <label>Kasa: <input type="text" id="posIdInput" value="POS-01" style="width:82px"></label>
         <button onclick="applyPosId()">Połącz</button>
+        <label>Model:
+            <select id="modelSelect" onchange="applyTerminalModel(this.value)">
+                <option value="desk-700">hubpay Desk/700</option>
+                <option value="pocket-m50">hubpay Pocket/M50</option>
+                <option value="kiosk-pro">hubpay Kiosk/Pro 10</option>
+            </select>
+        </label>
         <button onclick="startTerminalUpdate()">🔄 Aktualizuj</button>
         <button onclick="simulateErrorClick()">⚠ Symuluj błąd</button>
         <button onclick="toggleSound()" id="soundBtn">🔊 Dźwięk: WŁ</button>
@@ -673,6 +731,49 @@
         let posId = (params.get('posId') || 'POS-01').trim() || 'POS-01';
         document.getElementById('posIdInput').value = posId;
         document.getElementById('posBadge').textContent = posId;
+
+        const TERMINAL_MODELS = {
+            'desk-700': { id: 'desk-700', label: 'Desk/700', title: 'hubpay Desk/700 — Terminal płatniczy' },
+            'pocket-m50': { id: 'pocket-m50', label: 'Pocket/M50', title: 'hubpay Pocket/M50 — Terminal przenośny' },
+            'kiosk-pro': { id: 'kiosk-pro', label: 'Kiosk/Pro 10', title: 'hubpay Kiosk/Pro 10 — Terminal dotykowy' }
+        };
+        let currentTerminalModel = 'desk-700';
+
+        function applyTerminalModel(modelId, persistLocal = true) {
+            const meta = TERMINAL_MODELS[modelId] || TERMINAL_MODELS['desk-700'];
+            currentTerminalModel = meta.id;
+            const assembly = document.getElementById('terminalAssembly');
+            if (assembly) assembly.setAttribute('data-model', meta.id);
+            const bezel = document.getElementById('bezelModelLabel');
+            if (bezel) bezel.textContent = meta.label;
+            const select = document.getElementById('modelSelect');
+            if (select) select.value = meta.id;
+            document.title = meta.title;
+            if (persistLocal) {
+                try { localStorage.setItem('scs_terminal_model', meta.id); } catch {}
+            }
+            if (phase === 'PIN' || phase === 'BLIK_CODE') renderScreen();
+        }
+
+        async function initTerminalModel() {
+            const urlModel = (params.get('model') || '').trim();
+            if (urlModel && TERMINAL_MODELS[urlModel]) {
+                applyTerminalModel(urlModel, true);
+                return;
+            }
+            try {
+                const cached = localStorage.getItem('scs_terminal_model');
+                if (cached && TERMINAL_MODELS[cached]) applyTerminalModel(cached, false);
+            } catch {}
+            try {
+                const res = await fetch('/api/settings', { cache: 'no-store' });
+                if (!res.ok) return;
+                const settings = await res.json();
+                if (settings?.terminalModel && TERMINAL_MODELS[settings.terminalModel]) {
+                    applyTerminalModel(settings.terminalModel, true);
+                }
+            } catch {}
+        }
 
         let soundEnabled = true;
         let audioCtx = null;
@@ -817,7 +918,8 @@
                     if (step.status === 'completed') {
                         beep(1750, 0.12);
                         heartbeat();
-                        runBootSequence();
+                        initTerminalModel();
+        runBootSequence();
                         setTimeout(() => { updateStatus = 'idle'; updateProgress = 0; }, 1200);
                     } else {
                         renderScreen();
@@ -979,24 +1081,26 @@
             if (phase === 'PIN') {
                 setLeds('wait');
                 const dots = [0, 1, 2, 3].map(i => `<span class="pin-dot pin-mask ${i < pinBuffer.length ? 'filled' : ''}"></span>`).join('');
+                const touchPad = currentTerminalModel === 'kiosk-pro' ? renderTouchPinpad() : '';
                 body.innerHTML = `
                     ${methodPill}
                     ${amountHtml}
                     <div class="screen-title">Podaj kod PIN</div>
                     <div class="pin-dots">${dots}</div>
-                    <div class="screen-sub">Wpisz 4 cyfry na klawiaturze i naciśnij zielony przycisk</div>`;
+                    ${touchPad || '<div class="screen-sub">Wpisz 4 cyfry na klawiaturze i naciśnij zielony przycisk</div>'}`;
                 return;
             }
 
             if (phase === 'BLIK_CODE') {
                 setLeds('wait');
                 const cells = [0, 1, 2, 3, 4, 5].map(i => `<div class="pin-dot ${i < blikBuffer.length ? 'filled' : ''}">${blikBuffer[i] || ''}</div>`).join('');
+                const touchPad = currentTerminalModel === 'kiosk-pro' ? renderTouchPinpad() : '';
                 body.innerHTML = `
                     ${methodPill}
                     ${amountHtml}
                     <div class="screen-title">Wpisz 6-cyfrowy kod BLIK</div>
                     <div class="pin-dots">${cells}</div>
-                    <div class="screen-sub">Wprowadź kod na klawiaturze i zatwierdź zielonym przyciskiem</div>`;
+                    ${touchPad || '<div class="screen-sub">Wprowadź kod na klawiaturze i zatwierdź zielonym przyciskiem</div>'}`;
                 return;
             }
 
@@ -1273,6 +1377,25 @@
             }
         }
 
+        function renderTouchPinpad() {
+            return `
+                <div class="touch-pinpad" role="group" aria-label="Klawiatura ekranowa terminala">
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('1')">1</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('2')">2</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('3')">3</button>
+                    <button type="button" class="touch-pin-btn act-cancel" onclick="handleCancel()" title="Anuluj">✕</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('4')">4</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('5')">5</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('6')">6</button>
+                    <button type="button" class="touch-pin-btn act-clear" onclick="handleClear()" title="Popraw">&lt;</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('7')">7</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('8')">8</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('9')">9</button>
+                    <button type="button" class="touch-pin-btn act-ok" onclick="handleConfirm()" title="Zatwierdź">OK</button>
+                    <button type="button" class="touch-pin-btn" onclick="handleDigit('0')" style="grid-column: span 3;">0</button>
+                </div>`;
+        }
+
         function escapeHtml(text) {
             return String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
         }
@@ -1282,6 +1405,7 @@
         });
         window.addEventListener('focus', heartbeat);
 
+        initTerminalModel();
         runBootSequence();
         connectTerminalStream();
         heartbeat();

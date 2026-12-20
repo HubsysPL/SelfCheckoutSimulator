@@ -233,6 +233,8 @@ app.get('/payment-terminal.js', (req, res) => serveFile(res, path.join(__dirname
 app.get('/on-screen-keyboard.js', (req, res) => serveFile(res, path.join(__dirname, 'src', 'js', 'on-screen-keyboard.js'), 'text/javascript'));
 app.get('/announcements.js', (req, res) => serveFile(res, path.join(__dirname, 'announcements.js'), 'text/javascript'));
 app.get('/src/app.css', (req, res) => serveFile(res, path.join(__dirname, 'src', 'app.css'), 'text/css'));
+app.get('/src/themes.css', (req, res) => serveFile(res, path.join(__dirname, 'src', 'themes.css'), 'text/css'));
+app.get('/src/themes.js', (req, res) => serveFile(res, path.join(__dirname, 'src', 'themes.js'), 'text/javascript'));
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use('/src/audio', express.static(path.join(__dirname, 'src', 'audio')));
 app.use('/src/images', express.static(path.join(DATA_DIR, 'images')));
@@ -1284,7 +1286,16 @@ app.delete('/api/promotions/:barcode', requireAdmin, async (req, res) => {
 });
 function normalizeLoyaltyCards(cards) {
     if (!Array.isArray(cards)) return [];
-    return cards.map(card => typeof card === 'string' ? { code: card, label: '' } : { code: String(card.code || ''), label: String(card.label || '') });
+    return cards.map(card => (typeof card === 'string'
+        ? { code: card, label: '', active: true, points: 0, notes: '', createdAt: null }
+        : {
+            code: String(card.code || ''),
+            label: String(card.label || ''),
+            active: card.active !== false,
+            points: Number.isFinite(Number(card.points)) ? Math.max(0, Math.round(Number(card.points))) : 0,
+            notes: String(card.notes || ''),
+            createdAt: card.createdAt || null
+        }));
 }
 app.get('/api/loyalty-cards', async (req, res) => res.json(normalizeLoyaltyCards(await readJson('loyaltyCards.json'))));
 app.post('/api/loyalty-cards', requireAdmin, async (req, res) => {
@@ -1292,18 +1303,38 @@ app.post('/api/loyalty-cards', requireAdmin, async (req, res) => {
     const barcode = req.body?.barcode;
     if (typeof barcode !== 'string' || !/^[A-Za-z0-9._-]{1,32}$/.test(barcode)) return res.status(400).json({ success: false, message: 'Nieprawidłowy kod karty.' });
     const label = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 60) : '';
+    const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 200) : '';
+    const active = req.body?.active !== false;
+    const points = Number.isFinite(Number(req.body?.points)) ? Math.max(0, Math.round(Number(req.body.points))) : 0;
     const index = cards.findIndex(card => card.code === barcode);
-    if (index > -1) cards[index] = { code: barcode, label }; else cards.push({ code: barcode, label });
+    if (index > -1) {
+        cards[index] = {
+            ...cards[index],
+            code: barcode,
+            label,
+            active: req.body?.active === undefined ? cards[index].active : active,
+            points: req.body?.points === undefined ? cards[index].points : points,
+            notes: req.body?.notes === undefined ? cards[index].notes : notes
+        };
+    } else {
+        cards.push({ code: barcode, label, active, points, notes, createdAt: new Date().toISOString() });
+    }
     await writeJson('loyaltyCards.json', cards);
-    res.json({ success: true });
+    res.json({ success: true, card: cards.find(card => card.code === barcode) });
 });
 app.put('/api/loyalty-cards/:barcode', requireAdmin, async (req, res) => {
     const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
     const index = cards.findIndex(card => card.code === req.params.barcode);
     if (index === -1) return res.status(404).json({ success: false, message: 'Nie znaleziono karty.' });
     cards[index] = {
+        ...cards[index],
         code: cards[index].code,
-        label: typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 60) : cards[index].label
+        label: typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 60) : cards[index].label,
+        active: req.body?.active === undefined ? cards[index].active : Boolean(req.body.active),
+        points: req.body?.points === undefined
+            ? cards[index].points
+            : (Number.isFinite(Number(req.body.points)) ? Math.max(0, Math.round(Number(req.body.points))) : cards[index].points),
+        notes: typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 200) : cards[index].notes
     };
     await writeJson('loyaltyCards.json', cards);
     res.json({ success: true, card: cards[index] });
@@ -1407,6 +1438,7 @@ app.post('/api/customer/register', requireCustomerPlugin, async (req, res) => {
     const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
     const card = cards.find(c => c.code === cardCode);
     if (!card) return res.status(404).json({ success: false, message: 'Nie znaleziono takiej Karty Klienta w sklepie.' });
+    if (card.active === false) return res.status(403).json({ success: false, message: 'Ta Karta Klienta została zablokowana przez obsługę sklepu.' });
     const accounts = await readJson('customerAccounts.json');
     const list = Array.isArray(accounts) ? accounts : [];
     if (list.some(acc => acc.cardCode === cardCode)) {
@@ -1434,6 +1466,11 @@ app.post('/api/customer/login', requireCustomerPlugin, async (req, res) => {
     const account = (Array.isArray(accounts) ? accounts : []).find(acc => acc.cardCode === cardCode);
     if (!account || !pinMatches(account, pin)) {
         return res.status(401).json({ success: false, message: 'Nieprawidłowy numer karty lub PIN.' });
+    }
+    const cards = normalizeLoyaltyCards(await readJson('loyaltyCards.json'));
+    const card = cards.find(c => c.code === cardCode);
+    if (card && card.active === false) {
+        return res.status(403).json({ success: false, message: 'Ta Karta Klienta została zablokowana przez obsługę sklepu.' });
     }
     const token = crypto.randomBytes(24).toString('hex');
     customerSessions.set(token, { cardCode: account.cardCode, name: account.name, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
@@ -1557,6 +1594,25 @@ async function fetchRemotePluginRegistry(force = false) {
     }
 }
 
+function normalizePluginScreenshots(pluginId, raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.map(item => {
+        const entry = typeof item === 'string' ? { url: item, caption: '' } : (item && typeof item === 'object' ? item : null);
+        if (!entry) return null;
+        const rawUrl = String(entry.url || entry.src || '').trim();
+        if (!rawUrl) return null;
+        let url = '';
+        if (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/')) {
+            url = rawUrl;
+        } else {
+            const clean = rawUrl.replace(/^\.?\//, '');
+            if (!clean || clean.includes('..') || clean.includes('\\')) return null;
+            url = `/api/plugins/${encodeURIComponent(pluginId)}/assets/${clean}`;
+        }
+        return { url, caption: String(entry.caption || entry.title || '').trim() };
+    }).filter(Boolean);
+}
+
 async function listPluginCatalog(forceRegistry = false) {
     const state = await readPluginState();
     const byId = new Map();
@@ -1610,6 +1666,7 @@ async function listPluginCatalog(forceRegistry = false) {
             launchUrl: typeof effective.launchUrl === 'string' && effective.launchUrl.startsWith('/') ? effective.launchUrl : '',
             minAppVersion: effective.minAppVersion || '0.0.0',
             permissions: Array.isArray(effective.permissions) ? effective.permissions : [],
+            screenshots: normalizePluginScreenshots(effective.id, Array.isArray(effective.screenshots) ? effective.screenshots : (Array.isArray(remote?.screenshots) ? remote.screenshots : [])),
             configSchema: effective.config && typeof effective.config === 'object' ? effective.config : {},
             files: effective.files && typeof effective.files === 'object' ? effective.files : {},
             bundled: effective.bundled === true,
@@ -1782,6 +1839,23 @@ app.get('/api/plugins', requireAdmin, async (req, res) => {
     const force = req.query.refresh === '1';
     const { catalog, registry } = await listPluginCatalog(force);
     res.json({ data: catalog, registry, version: VERSION, permissions: ALLOWED_PLUGIN_PERMISSIONS });
+});
+app.get('/api/plugins/:id/assets/*assetPath', async (req, res) => {
+    const pluginId = String(req.params.id || '');
+    if (!/^[a-z0-9-]+$/.test(pluginId)) return res.status(400).end();
+    const rawParts = req.params.assetPath;
+    const rel = (Array.isArray(rawParts) ? rawParts.join('/') : String(rawParts || '')).replace(/^\/+/, '');
+    if (!rel || rel.includes('..') || !/\.(png|jpe?g|webp|gif|svg)$/i.test(rel)) return res.status(404).end();
+    for (const baseDir of [PLUGIN_INSTALLED_DIR, PLUGIN_CATALOG_DIR]) {
+        const pluginRoot = path.resolve(baseDir, pluginId);
+        const filePath = path.resolve(pluginRoot, rel);
+        if (!filePath.startsWith(pluginRoot + path.sep)) continue;
+        try {
+            await fs.access(filePath);
+            return res.sendFile(filePath);
+        } catch {}
+    }
+    res.status(404).end();
 });
 app.post('/api/plugins/install-zip', requireAdmin, pluginZipUpload.single('package'), async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, message: 'Wybierz paczkę wtyczki (.zip).' });
@@ -2166,7 +2240,11 @@ app.delete('/api/employees/:id', requireAdmin, async (req, res) => {
 // --- SCANNING ---
 app.get('/api/scan/:barcode', async (req, res) => {
     const [prods, promos, cards, settings] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('loyaltyCards.json'), readJson('settings.json')]);
-    if (normalizeLoyaltyCards(cards).some(card => card.code === req.params.barcode)) return res.json({ success: true, isLoyaltyCard: true, message: 'Moja Karta Klienta' });
+    const scannedCard = normalizeLoyaltyCards(cards).find(card => card.code === req.params.barcode);
+    if (scannedCard) {
+        if (scannedCard.active === false) return res.json({ success: false, blocked: true, message: 'Karta Klienta jest zablokowana.' });
+        return res.json({ success: true, isLoyaltyCard: true, message: 'Moja Karta Klienta' });
+    }
     const p = prods.find(x => x.barcode === req.params.barcode);
     if (p) {
         p.vatRate = DEFAULT_VAT_RATES.includes(Number(p.vatRate)) ? Number(p.vatRate) : configuredDefaultVat(settings);
@@ -2182,7 +2260,7 @@ async function calculateTransactionQuote(items, loyaltyCardCode) {
     const [products, promotions, cards, settings] = await Promise.all([readJson('products.json'), readJson('promotions.json'), readJson('loyaltyCards.json'), readJson('settings.json')]);
     // Karty mogą być zapisane jako kody (format legacy) albo obiekty {code,label} (HUB-336).
     const hasLoyaltyCard = typeof loyaltyCardCode === 'string'
-        && normalizeLoyaltyCards(cards).some(card => card.code === loyaltyCardCode);
+        && normalizeLoyaltyCards(cards).some(card => card.code === loyaltyCardCode && card.active !== false);
     const defaultVat = configuredDefaultVat(settings);
     let totalCents = 0;
     let regularTotalCents = 0;
