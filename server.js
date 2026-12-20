@@ -1827,7 +1827,8 @@ app.get('/api/plugins/:id/download', async (req, res) => {
 const terminalDevices = new Map();
 const terminalRequests = new Map();
 const terminalCarts = new Map();
-const TERMINAL_ONLINE_TTL_MS = 6000;
+const terminalSseClients = new Map();
+const TERMINAL_ONLINE_TTL_MS = 35000;
 
 function normalizePosId(value) {
     const clean = String(value || 'POS-01').trim().slice(0, 32);
@@ -1835,8 +1836,21 @@ function normalizePosId(value) {
 }
 
 function isTerminalConnected(posId) {
-    const entry = terminalDevices.get(normalizePosId(posId));
+    const target = normalizePosId(posId);
+    const sseSet = terminalSseClients.get(target);
+    if (sseSet && sseSet.size > 0) return true;
+    const entry = terminalDevices.get(target);
     return Boolean(entry && (Date.now() - entry.lastSeen) <= TERMINAL_ONLINE_TTL_MS);
+}
+
+function pushTerminalEvent(posId, eventName, payload) {
+    const target = normalizePosId(posId);
+    const sseSet = terminalSseClients.get(target);
+    if (!sseSet || !sseSet.size) return;
+    const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const clientRes of sseSet) {
+        try { clientRes.write(frame); } catch {}
+    }
 }
 
 function findPendingTerminalRequest(posId) {
@@ -1886,6 +1900,38 @@ app.post('/api/terminal/heartbeat', async (req, res) => {
     });
 });
 
+app.get('/api/terminal/events', (req, res) => {
+    const posId = normalizePosId(req.query.posId);
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    if (!terminalSseClients.has(posId)) terminalSseClients.set(posId, new Set());
+    terminalSseClients.get(posId).add(res);
+    const prev = terminalDevices.get(posId) || {};
+    terminalDevices.set(posId, {
+        posId,
+        lastSeen: Date.now(),
+        deviceName: prev.deviceName || 'Terminal POS',
+        version: prev.version || VERSION,
+        updateStatus: prev.updateStatus || 'idle',
+        updateProgress: prev.updateProgress || 0,
+        updateRequested: Boolean(prev.updateRequested)
+    });
+    res.write(`event: connected\ndata: ${JSON.stringify({ posId })}\n\n`);
+    const keepAlive = setInterval(() => {
+        try { res.write(': ping\n\n'); } catch {}
+    }, 15000);
+    req.on('close', () => {
+        clearInterval(keepAlive);
+        const set = terminalSseClients.get(posId);
+        if (set) {
+            set.delete(res);
+            if (!set.size) terminalSseClients.delete(posId);
+        }
+    });
+});
+
 app.post('/api/terminal/cart', (req, res) => {
     const posId = normalizePosId(req.body?.posId);
     const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 50).map(item => ({
@@ -1897,12 +1943,14 @@ app.post('/api/terminal/cart', (req, res) => {
     })) : [];
     const total = Number(req.body?.total || 0);
     const savings = Number(req.body?.savings || 0);
-    terminalCarts.set(posId, {
+    const cartSnapshot = {
         items,
         total: Number.isFinite(total) ? Math.round(total * 100) / 100 : 0,
         savings: Number.isFinite(savings) ? Math.round(savings * 100) / 100 : 0,
         updatedAt: Date.now()
-    });
+    };
+    terminalCarts.set(posId, cartSnapshot);
+    pushTerminalEvent(posId, 'cart_update', cartSnapshot);
     res.json({ success: true });
 });
 
@@ -1940,6 +1988,7 @@ app.post('/api/terminal/update', requireAdmin, (req, res) => {
         device.updateRequested = true;
         device.updateStatus = 'idle';
         device.updateProgress = 0;
+        pushTerminalEvent(device.posId, 'update_command', { targetVersion: VERSION });
         targeted += 1;
     }
     if (!targeted) {
@@ -1981,6 +2030,7 @@ app.post('/api/terminal/request', (req, res) => {
         const oldestKey = terminalRequests.keys().next().value;
         if (oldestKey) terminalRequests.delete(oldestKey);
     }
+    pushTerminalEvent(posId, 'payment_request', requestItem);
     res.json({ success: true, requestId: id, request: requestItem });
 });
 
@@ -2009,6 +2059,7 @@ app.post('/api/terminal/request/:id/cancel', (req, res) => {
         item.status = 'CANCELLED';
         item.message = String(req.body?.message || 'Anulowano na kasie POS.');
         item.updatedAt = Date.now();
+        pushTerminalEvent(item.posId, 'payment_cancelled', { id: item.id });
     }
     res.json({ success: true, request: item });
 });

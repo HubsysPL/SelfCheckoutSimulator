@@ -729,6 +729,7 @@
             activeRequest = null;
             phase = 'IDLE';
             renderScreen();
+            connectTerminalStream();
             heartbeat();
         }
 
@@ -1172,6 +1173,54 @@
             else if (event.key === 'Escape') handleCancel();
         });
 
+        function handleIncomingRequest(incoming) {
+            if (!incoming || (activeRequest && activeRequest.id === incoming.id)) return;
+            clearTimeout(resultResetTimer);
+            activeRequest = incoming;
+            pinBuffer = '';
+            blikBuffer = '';
+            if (phase !== 'BOOT' && phase !== 'UPDATING') {
+                phase = incoming.method === 'BLIK' ? 'BLIK_CODE' : 'WAIT_CARD';
+                beep(1750, 0.09);
+                renderScreen();
+            }
+        }
+
+        let terminalEventSource = null;
+        function connectTerminalStream() {
+            if (terminalEventSource) {
+                terminalEventSource.close();
+                terminalEventSource = null;
+            }
+            if (typeof EventSource === 'undefined') return;
+            terminalEventSource = new EventSource(`/api/terminal/events?posId=${encodeURIComponent(posId)}`);
+            terminalEventSource.addEventListener('payment_request', event => {
+                try { handleIncomingRequest(JSON.parse(event.data)); } catch {}
+            });
+            terminalEventSource.addEventListener('payment_cancelled', event => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (activeRequest && activeRequest.id === data.id && phase !== 'RESULT') {
+                        activeRequest = null;
+                        phase = 'IDLE';
+                        renderScreen();
+                    }
+                } catch {}
+            });
+            terminalEventSource.addEventListener('cart_update', event => {
+                try {
+                    liveCart = JSON.parse(event.data);
+                    if (phase === 'IDLE') renderScreen();
+                } catch {}
+            });
+            terminalEventSource.addEventListener('update_command', event => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (phase !== 'UPDATING') startTerminalUpdate(data.targetVersion);
+                } catch {}
+            });
+        }
+
         async function heartbeat() {
             try {
                 const res = await fetch('/api/terminal/heartbeat', {
@@ -1211,15 +1260,7 @@
 
                 const incoming = data.activeRequest;
                 if (incoming && (!activeRequest || activeRequest.id !== incoming.id)) {
-                    clearTimeout(resultResetTimer);
-                    activeRequest = incoming;
-                    pinBuffer = '';
-                    blikBuffer = '';
-                    if (phase !== 'BOOT' && phase !== 'UPDATING') {
-                        phase = incoming.method === 'BLIK' ? 'BLIK_CODE' : 'WAIT_CARD';
-                        beep(1750, 0.09);
-                        renderScreen();
-                    }
+                    handleIncomingRequest(incoming);
                 } else if (!incoming && activeRequest && phase !== 'RESULT' && phase !== 'IDLE') {
                     activeRequest = null;
                     phase = 'IDLE';
@@ -1236,9 +1277,15 @@
             return String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
         }
 
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') heartbeat();
+        });
+        window.addEventListener('focus', heartbeat);
+
         runBootSequence();
+        connectTerminalStream();
         heartbeat();
-        setInterval(heartbeat, 750);
+        setInterval(heartbeat, 2500);
     </script>
 </body>
 </html>
