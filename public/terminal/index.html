@@ -112,8 +112,19 @@
             width: 2.5px;
             background: #22c55e;
             border-radius: 1px;
+            transition: background 0.2s ease;
         }
         .wifi-bars.offline span { background: #64748b; }
+        .wifi-bars[data-bars="3"] span:nth-child(4) { background: #475569; }
+        .wifi-bars[data-bars="2"] span:nth-child(1),
+        .wifi-bars[data-bars="2"] span:nth-child(2) { background: #f59e0b; }
+        .wifi-bars[data-bars="2"] span:nth-child(3),
+        .wifi-bars[data-bars="2"] span:nth-child(4) { background: #475569; }
+        .wifi-bars[data-bars="1"] span:nth-child(1) { background: #ef4444; }
+        .wifi-bars[data-bars="1"] span:nth-child(2),
+        .wifi-bars[data-bars="1"] span:nth-child(3),
+        .wifi-bars[data-bars="1"] span:nth-child(4) { background: #475569; }
+        .wifi-bars[data-bars="0"] span { background: #475569; }
         .wifi-bars span:nth-child(1) { height: 3px; }
         .wifi-bars span:nth-child(2) { height: 5px; }
         .wifi-bars span:nth-child(3) { height: 8px; }
@@ -589,6 +600,18 @@
         .toolbar button:hover { background: #334155; }
         /* Różne modele terminali płatniczych (HUB-402) */
         .battery-pill { display: none; font-size: 0.7rem; opacity: 0.9; }
+        .net-mode-pill {
+            display: none;
+            align-items: center;
+            padding: 1px 5px;
+            border-radius: 4px;
+            background: rgba(56, 189, 248, 0.18);
+            color: #7dd3fc;
+            font-size: 0.65rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            cursor: pointer;
+        }
         .terminal-assembly[data-model="pocket-m50"] { max-width: 340px; }
         .terminal-assembly[data-model="pocket-m50"] .terminal-head {
             border-radius: 28px;
@@ -597,9 +620,11 @@
         }
         .terminal-assembly[data-model="pocket-m50"] .screen { aspect-ratio: 4 / 3; }
         .terminal-assembly[data-model="pocket-m50"] .terminal-stand-neck,
-        .terminal-assembly[data-model="pocket-m50"] .terminal-stand-base { display: none; }
+        .terminal-assembly[data-model="pocket-m50"] .terminal-stand-base,
+        .terminal-assembly[data-model="pocket-m50"] .power-plug-icon { display: none; }
         .terminal-assembly[data-model="pocket-m50"] .hw-key { height: 38px; font-size: 0.96rem; }
         .terminal-assembly[data-model="pocket-m50"] .battery-pill { display: inline; }
+        .terminal-assembly[data-model="pocket-m50"] .net-mode-pill { display: inline-flex; }
 
         .terminal-assembly[data-model="kiosk-pro"] { max-width: 500px; }
         .terminal-assembly[data-model="kiosk-pro"] .terminal-head {
@@ -634,6 +659,81 @@
         .touch-pin-btn.act-cancel { background: #dc2626; border-color: #b91c1c; color: #fff; }
         .touch-pin-btn.act-clear { background: #eab308; border-color: #ca8a04; color: #111827; }
         .touch-pin-btn.act-ok { background: #16a34a; border-color: #15803d; color: #fff; grid-row: span 2; }
+
+        /* Menu serwisowe (bez animacji fade-in powodującej miganie) */
+        .diag-screen {
+            width: 100%;
+            height: 100%;
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            text-align: left;
+            font-size: 0.78rem;
+        }
+        .diag-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 5px;
+            margin-bottom: 6px;
+        }
+        .diag-head strong { color: #38bdf8; font-size: 0.82rem; letter-spacing: 0.03em; }
+        .diag-menu-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            flex: 1;
+            align-content: start;
+        }
+        .diag-btn {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #f8fafc;
+            border-radius: 7px;
+            padding: 7px 8px;
+            font-size: 0.74rem;
+            font-weight: 600;
+            text-align: left;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .diag-btn:hover { border-color: #38bdf8; background: #263449; }
+        .diag-btn .diag-key {
+            background: #334155;
+            color: #38bdf8;
+            border-radius: 4px;
+            padding: 1px 5px;
+            font-family: ui-monospace, monospace;
+            font-size: 0.7rem;
+        }
+        .diag-kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 0.73rem; }
+        .diag-kv span { color: #94a3b8; }
+        .diag-kv strong { color: #f8fafc; text-align: right; }
+        .diag-foot {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid #334155;
+            padding-top: 5px;
+            margin-top: 6px;
+            font-size: 0.69rem;
+            color: #94a3b8;
+        }
+        .diag-foot button {
+            background: #334155;
+            border: 0;
+            color: #fff;
+            border-radius: 5px;
+            padding: 3px 8px;
+            font-size: 0.69rem;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -648,10 +748,11 @@
                         </span>
                         <span class="status-right">
                             <span class="battery-pill" title="Bateria terminala przenośnego">🔋 94%</span>
+                            <span class="net-mode-pill" id="netModePill" onclick="cycleMobileNetworkMode()" title="Kliknij, aby przełączyć tryb sieci (Wi-Fi / 4G LTE / 5G)">Wi-Fi</span>
                             <span class="wifi-bars" id="wifiIcon" title="Połączenie sieciowe"><span></span><span></span><span></span><span></span></span>
                             <span class="status-icon" title="Szyfrowanie TLS">🔒</span>
                             <span class="status-icon" title="Czytnik zbliżeniowy NFC">📶</span>
-                            <span class="status-icon" title="Zasilanie sieciowe">🔌</span>
+                            <span class="status-icon power-plug-icon" title="Zasilanie sieciowe">🔌</span>
                             <span id="clockLabel">--:--</span>
                         </span>
                     </div>
@@ -721,8 +822,9 @@
                 <option value="kiosk-pro">hubpay Kiosk/Pro 10</option>
             </select>
         </label>
+        <button onclick="openDiagMenu()">🛠 Serwis (F)</button>
         <button onclick="startTerminalUpdate()">🔄 Aktualizuj</button>
-        <button onclick="simulateErrorClick()">⚠ Symuluj błąd</button>
+        <button id="simErrorBtn" onclick="simulateErrorClick()">⚠ Symuluj błąd</button>
         <button onclick="toggleSound()" id="soundBtn">🔊 Dźwięk: WŁ</button>
     </div>
 
@@ -775,7 +877,72 @@
             } catch {}
         }
 
+        let diagPage = 'menu'; // menu | info | hwtest | network
+        let diagLastKey = '—';
+        let diagPingStatus = 'Nie zmierzono';
+
+        function openDiagMenu(page = 'menu') {
+            if (phase === 'BOOT' || phase === 'UPDATING') return;
+            diagPage = page;
+            phase = 'DIAG';
+            renderScreen();
+        }
+
+        function testDiagLeds() {
+            const leds = [1, 2, 3, 4].map(n => document.getElementById(`led${n}`));
+            leds.forEach((l, i) => {
+                setTimeout(() => { if (l) l.className = 'led on-green'; }, i * 120);
+                setTimeout(() => { if (l) l.className = i === 0 ? 'led on-green' : 'led'; }, 700 + i * 80);
+            });
+            beep(1800, 0.08);
+        }
+
+        async function testDiagNetwork() {
+            diagPingStatus = 'Mierzenie...';
+            if (phase === 'DIAG' && diagPage === 'network') renderScreen();
+            const start = performance.now();
+            try {
+                const res = await fetch('/api/settings', { cache: 'no-store' });
+                const ms = Math.round(performance.now() - start);
+                diagPingStatus = res.ok ? `OK (${ms} ms)` : `HTTP ${res.status}`;
+            } catch {
+                diagPingStatus = 'Błąd połączenia';
+            }
+            if (phase === 'DIAG' && diagPage === 'network') renderScreen();
+        }
+
+        const MOBILE_NETWORK_MODES = {
+            wifi: { id: 'wifi', label: 'Wi-Fi' },
+            '4g': { id: '4g', label: '4G LTE' },
+            '5g': { id: '5g', label: '5G' }
+        };
+        let mobileNetworkMode = (() => {
+            try {
+                const saved = localStorage.getItem('scs_terminal_net_mode');
+                return MOBILE_NETWORK_MODES[saved] ? saved : 'wifi';
+            } catch {
+                return 'wifi';
+            }
+        })();
+
+        function setMobileNetworkMode(modeId) {
+            const meta = MOBILE_NETWORK_MODES[modeId] || MOBILE_NETWORK_MODES.wifi;
+            mobileNetworkMode = meta.id;
+            const pill = document.getElementById('netModePill');
+            if (pill) pill.textContent = meta.label;
+            try { localStorage.setItem('scs_terminal_net_mode', meta.id); } catch {}
+            if (phase === 'DIAG' && diagPage === 'network') renderScreen();
+        }
+
+        function cycleMobileNetworkMode() {
+            const order = ['wifi', '4g', '5g'];
+            const next = order[(order.indexOf(mobileNetworkMode) + 1) % order.length];
+            setMobileNetworkMode(next);
+            beep(1550, 0.05);
+        }
+
         let soundEnabled = true;
+        let terminalFault = false;
         let audioCtx = null;
         let activeRequest = null;
         let terminalConfig = { scenario: 'approve', requirePinAbove: 100, idleAdsEnabled: true, idleAdIntervalSec: 6 };
@@ -918,7 +1085,8 @@
                     if (step.status === 'completed') {
                         beep(1750, 0.12);
                         heartbeat();
-                        initTerminalModel();
+                        setMobileNetworkMode(mobileNetworkMode);
+        initTerminalModel();
         runBootSequence();
                         setTimeout(() => { updateStatus = 'idle'; updateProgress = 0; }, 1200);
                     } else {
@@ -936,7 +1104,7 @@
             const chipBtn = document.getElementById('chipBtn');
             nfcPad.classList.toggle('active', phase === 'WAIT_CARD');
             chipBtn.disabled = phase !== 'WAIT_CARD';
-            screenEl?.classList.toggle('booting', phase === 'BOOT' || phase === 'DIAG');
+            screenEl?.classList.toggle('booting', phase === 'BOOT');
             body.classList.remove('idle-ad', 'cart-split', 'boot-full');
 
             if (phase === 'BOOT') {
@@ -997,14 +1165,83 @@
             if (phase === 'DIAG') {
                 body.classList.add('boot-full');
                 setLeds('idle');
+                const modelLabel = TERMINAL_MODELS[currentTerminalModel]?.label || 'Desk/700';
+                let contentHtml = '';
+                if (diagPage === 'info') {
+                    contentHtml = `
+                        <div class="diag-kv">
+                            <span>Model sprzętu:</span><strong>hubpay ${escapeHtml(modelLabel)}</strong>
+                            <span>Firmware:</span><strong>v${escapeHtml(terminalVersion)}</strong>
+                            <span>Stanowisko:</span><strong>${escapeHtml(posId)}</strong>
+                            <span>PIN powyżej:</span><strong>${Number(terminalConfig.requirePinAbove ?? 100)} zł</strong>
+                            <span>Reklamy idle:</span><strong>${terminalConfig.idleAdsEnabled !== false ? `WŁ (${idleBanners.length} szt.)` : 'WYŁ'}</strong>
+                            <span>Status boot:</span><strong style="color:#fbbf24">${escapeHtml(bootEggLine)}</strong>
+                        </div>`;
+                } else if (diagPage === 'hwtest') {
+                    contentHtml = `
+                        <div class="diag-menu-list">
+                            <button type="button" class="diag-btn" onclick="testDiagLeds()"><span class="diag-key">LED</span> Test diod NFC</button>
+                            <button type="button" class="diag-btn" onclick="beep(1600, 0.14)"><span class="diag-key">🔊</span> Test głośnika</button>
+                            <div style="grid-column:span 2;padding:6px 8px;background:#1e293b;border-radius:6px;font-size:0.72rem">
+                                Ostatni wciśnięty klawisz: <strong style="color:#38bdf8">${escapeHtml(diagLastKey)}</strong>
+                            </div>
+                        </div>`;
+                } else if (diagPage === 'network') {
+                    const online = document.getElementById('connDot')?.classList.contains('online');
+                    const netLabel = currentTerminalModel === 'pocket-m50'
+                        ? (MOBILE_NETWORK_MODES[mobileNetworkMode]?.label || 'Wi-Fi')
+                        : 'Ethernet / Wi-Fi';
+                    const mobileButtons = currentTerminalModel === 'pocket-m50'
+                        ? `<div style="display:flex;gap:5px;margin-top:6px">
+                                <button type="button" class="diag-btn" style="flex:1;justify-content:center;${mobileNetworkMode === 'wifi' ? 'border-color:#38bdf8' : ''}" onclick="setMobileNetworkMode('wifi')">Wi-Fi</button>
+                                <button type="button" class="diag-btn" style="flex:1;justify-content:center;${mobileNetworkMode === '4g' ? 'border-color:#38bdf8' : ''}" onclick="setMobileNetworkMode('4g')">4G LTE</button>
+                                <button type="button" class="diag-btn" style="flex:1;justify-content:center;${mobileNetworkMode === '5g' ? 'border-color:#38bdf8' : ''}" onclick="setMobileNetworkMode('5g')">5G</button>
+                           </div>`
+                        : '';
+                    contentHtml = `
+                        <div class="diag-kv" style="margin-bottom:8px">
+                            <span>Połączenie z kasą:</span><strong>${online ? 'ONLINE (SSE)' : 'OFFLINE'}</strong>
+                            <span>Interfejs sieci:</span><strong>${escapeHtml(netLabel)}</strong>
+                            <span>Kasa docelowa:</span><strong>${escapeHtml(posId)}</strong>
+                            <span>Ping serwera:</span><strong>${escapeHtml(diagPingStatus)}</strong>
+                        </div>
+                        <button type="button" class="diag-btn" onclick="testDiagNetwork()"><span class="diag-key">↻</span> Sprawdź połączenie teraz</button>
+                        ${mobileButtons}`;
+                } else {
+                    contentHtml = `
+                        <div class="diag-menu-list">
+                            <button type="button" class="diag-btn" onclick="openDiagMenu('info')"><span class="diag-key">1</span> Informacje</button>
+                            <button type="button" class="diag-btn" onclick="openDiagMenu('hwtest')"><span class="diag-key">2</span> Test sprzętu</button>
+                            <button type="button" class="diag-btn" onclick="openDiagMenu('network')"><span class="diag-key">3</span> Sieć i kasa</button>
+                            <button type="button" class="diag-btn" onclick="startTerminalUpdate()"><span class="diag-key">4</span> Aktualizacja</button>
+                            <button type="button" class="diag-btn" style="grid-column:span 2" onclick="runBootSequence()"><span class="diag-key">5</span> Restart terminala</button>
+                        </div>`;
+                }
+                const backBtn = diagPage === 'menu'
+                    ? `<button type="button" onclick="handleCancel()">✕ Zamknij</button>`
+                    : `<button type="button" onclick="openDiagMenu('menu')">← Menu główne</button>`;
                 body.innerHTML = `
-                    <div class="boot-screen">
-                        <div><strong>MENU SERWISOWE TERMINALA</strong></div>
-                        <div class="boot-dim">Stanowisko: ${escapeHtml(posId)} | Wersja: v${escapeHtml(terminalVersion)}</div>
-                        <div class="boot-dim">Reklamy idle: ${terminalConfig.idleAdsEnabled !== false ? 'WŁ' : 'WYŁ'} (${idleBanners.length} szt.)</div>
-                        <div class="boot-egg">${escapeHtml(bootEggLine)}</div>
-                        <div style="margin-top:6px;color:#e2e8f0">[○] Sprawdź aktualizację · [✕] Powrót</div>
+                    <div class="diag-screen">
+                        <div class="diag-head">
+                            <strong>MENU SERWISOWE · ${escapeHtml(modelLabel.toUpperCase())}</strong>
+                            <span style="font-size:0.68rem;color:#94a3b8">v${escapeHtml(terminalVersion)}</span>
+                        </div>
+                        ${contentHtml}
+                        <div class="diag-foot">
+                            <span>${diagPage === 'menu' ? 'Wybierz opcję [1–5]' : 'Tryb diagnostyczny'}</span>
+                            ${backBtn}
+                        </div>
                     </div>`;
+                return;
+            }
+
+            if (phase === 'FAULT' || (terminalFault && phase === 'IDLE')) {
+                setLeds('fail');
+                body.innerHTML = `
+                    <div class="result-badge fail">✗</div>
+                    <div class="screen-title">Terminal chwilowo niedostępny</div>
+                    <div class="screen-sub">Brak łączności z centrum autoryzacji (symulowana awaria).</div>
+                    <button type="button" class="pay-btn-alt pay-btn-card" style="margin-top:8px;flex:0 0 auto;padding:6px 14px" onclick="simulateErrorClick()">Przywróć terminal</button>`;
                 return;
             }
 
@@ -1203,8 +1440,20 @@
         function handleDigit(digit) {
             beep(1450, 0.04);
             if (digit === 'F' && phase === 'IDLE') {
-                phase = 'DIAG';
-                renderScreen();
+                openDiagMenu('menu');
+                return;
+            }
+            if (phase === 'DIAG') {
+                diagLastKey = digit;
+                if (diagPage === 'menu') {
+                    if (digit === '1') { openDiagMenu('info'); return; }
+                    if (digit === '2') { openDiagMenu('hwtest'); return; }
+                    if (digit === '3') { openDiagMenu('network'); return; }
+                    if (digit === '4') { startTerminalUpdate(); return; }
+                    if (digit === '5') { runBootSequence(); return; }
+                } else if (diagPage === 'hwtest') {
+                    renderScreen();
+                }
                 return;
             }
             if (phase === 'PIN') {
@@ -1232,7 +1481,9 @@
         function handleConfirm() {
             beep(1650, 0.06);
             if (phase === 'DIAG') {
-                startTerminalUpdate();
+                if (diagPage === 'menu') startTerminalUpdate();
+                else if (diagPage === 'network') testDiagNetwork();
+                else if (diagPage === 'hwtest') testDiagLeds();
                 return;
             }
             if (phase === 'WAIT_CARD') {
@@ -1249,8 +1500,12 @@
         function handleCancel() {
             beep(480, 0.14);
             if (phase === 'DIAG') {
-                phase = 'IDLE';
-                renderScreen();
+                if (diagPage !== 'menu') {
+                    openDiagMenu('menu');
+                } else {
+                    phase = 'IDLE';
+                    renderScreen();
+                }
                 return;
             }
             if (!activeRequest || phase === 'IDLE' || phase === 'RESULT') return;
@@ -1258,8 +1513,16 @@
         }
 
         function simulateErrorClick() {
-            if (!activeRequest || phase === 'IDLE' || phase === 'RESULT') return;
-            completeRequest('ERROR', 'Symulowany błąd techniczny terminala.');
+            if (activeRequest && phase !== 'IDLE' && phase !== 'RESULT' && phase !== 'FAULT') {
+                completeRequest('ERROR', 'Symulowany błąd techniczny terminala.');
+                return;
+            }
+            terminalFault = !terminalFault;
+            const btn = document.getElementById('simErrorBtn');
+            if (btn) btn.textContent = terminalFault ? '✅ Usuń awarię' : '⚠ Symuluj błąd';
+            phase = terminalFault ? 'FAULT' : 'IDLE';
+            beep(terminalFault ? 380 : 1500, terminalFault ? 0.22 : 0.08);
+            renderScreen();
         }
 
         document.querySelectorAll('.hw-key').forEach(btn => {
@@ -1283,6 +1546,10 @@
             activeRequest = incoming;
             pinBuffer = '';
             blikBuffer = '';
+            if (terminalFault) {
+                completeRequest('ERROR', 'Terminal w stanie awarii — brak łączności z centrum autoryzacji.');
+                return;
+            }
             if (phase !== 'BOOT' && phase !== 'UPDATING') {
                 phase = incoming.method === 'BLIK' ? 'BLIK_CODE' : 'WAIT_CARD';
                 beep(1750, 0.09);
@@ -1325,7 +1592,27 @@
             });
         }
 
+        function updateSignalStrength(pingMs, isOnline) {
+            const wifi = document.getElementById('wifiIcon');
+            if (!wifi) return;
+            if (!isOnline) {
+                wifi.classList.add('offline');
+                wifi.setAttribute('data-bars', '0');
+                wifi.title = 'Brak połączenia (Offline)';
+                diagPingStatus = 'Offline';
+                return;
+            }
+            wifi.classList.remove('offline');
+            const ms = Math.max(1, Math.round(Number(pingMs) || 1));
+            const bars = ms < 80 ? 4 : (ms < 180 ? 3 : (ms < 400 ? 2 : 1));
+            wifi.setAttribute('data-bars', String(bars));
+            wifi.title = `Sygnał: ${bars}/4 · Ping: ${ms} ms`;
+            diagPingStatus = `OK (${ms} ms · ${bars}/4)`;
+            if (phase === 'DIAG' && diagPage === 'network') renderScreen();
+        }
+
         async function heartbeat() {
+            const startedAt = performance.now();
             try {
                 const res = await fetch('/api/terminal/heartbeat', {
                     method: 'POST',
@@ -1338,18 +1625,18 @@
                         updateProgress
                     })
                 });
+                const pingMs = performance.now() - startedAt;
                 const dot = document.getElementById('connDot');
                 const label = document.getElementById('connLabel');
-                const wifi = document.getElementById('wifiIcon');
                 if (!res.ok) {
                     dot.classList.remove('online');
-                    wifi?.classList.add('offline');
+                    updateSignalStrength(0, false);
                     label.textContent = 'Brak połączenia';
                     return;
                 }
                 const data = await res.json();
                 dot.classList.add('online');
-                wifi?.classList.remove('offline');
+                updateSignalStrength(pingMs, true);
                 label.textContent = 'Online';
                 if (data.config) terminalConfig = { ...terminalConfig, ...data.config };
                 if (data.updateCommand && phase !== 'UPDATING') {
@@ -1372,7 +1659,7 @@
                 }
             } catch (e) {
                 document.getElementById('connDot').classList.remove('online');
-                document.getElementById('wifiIcon')?.classList.add('offline');
+                updateSignalStrength(0, false);
                 document.getElementById('connLabel').textContent = 'Offline';
             }
         }
@@ -1405,6 +1692,7 @@
         });
         window.addEventListener('focus', heartbeat);
 
+        setMobileNetworkMode(mobileNetworkMode);
         initTerminalModel();
         runBootSequence();
         connectTerminalStream();
