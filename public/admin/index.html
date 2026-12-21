@@ -770,6 +770,11 @@
                                     <div class="form-text">Krótkie sygnały potwierdzające naciśnięcie klawisza i wybór opcji (numeryczna, metoda płatności, dodanie/usunięcie produktu) — tak jak w kasach samoobsługowych. Dźwięki są generowane w aplikacji, więc nie wymagają plików audio.</div>
                                 </div>
                                 <div class="col-12">
+                                    <label class="form-label" for="settingInactivityResetSeconds">Auto-reset bezczynności na kasie POS (sekundy)</label>
+                                    <input type="number" class="form-control" id="settingInactivityResetSeconds" min="0" max="3600" step="5" value="0">
+                                    <div class="form-text">Po ilu sekundach bezczynności kasa wyczyści koszyk i wróci do ekranu powitalnego (0 = wyłączony; do sal zabaw zalecane 60–90 s).</div>
+                                </div>
+                                <div class="col-12">
                                     <label class="form-label">Kanał aktualizacji</label>
                                     <select class="form-select" id="settingUpdateChannel">
                                         <option value="lts">LTS — stabilne wydania (zalecane do produkcji)</option>
@@ -3106,6 +3111,7 @@ npm start</code></pre>
                     document.getElementById('settingCurrency').value = data.currency || "zł";
                     document.getElementById('settingDefaultVat').value = data.defaultVat ?? 23;
                     document.getElementById('settingUiSounds').checked = data.uiSounds !== false;
+                    document.getElementById('settingInactivityResetSeconds').value = Number(data.inactivityResetSeconds || 0);
                     document.getElementById('settingUpdateChannel').value = data.updateChannel || 'lts';
                     const themesCfg = data.themes && typeof data.themes === 'object' ? data.themes : {};
                     document.getElementById('settingThemePos').value = themesCfg.pos || 'classic';
@@ -3353,6 +3359,7 @@ sudo firewall-cmd --reload</pre>
                 currency: document.getElementById('settingCurrency').value,
                 defaultVat: document.getElementById('settingDefaultVat').value,
                 uiSounds: document.getElementById('settingUiSounds').checked,
+                inactivityResetSeconds: Math.max(0, Math.min(3600, Number(document.getElementById('settingInactivityResetSeconds').value || 0))),
                 updateChannel: document.getElementById('settingUpdateChannel').value,
                 themes: {
                     pos: document.getElementById('settingThemePos').value || 'classic',

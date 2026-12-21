@@ -1,6 +1,6 @@
 {
   "name": "symulator-kasy",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Self Checkout Simulator — configurable self-checkout environment for demos and learning.",
   "desktopName": "pl.hubsys.selfcheckoutsimulator.desktop",
   "main": "main.js",

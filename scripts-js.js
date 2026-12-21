@@ -599,9 +599,35 @@ async function loadSettings() {
                 NIP: ${escapeHtml(storeSettings.nip || '')}</p>
             `;
         }
+        setupInactivityResetTimer();
     } catch (err) {
         console.error('Failed to load settings:', err);
     }
+}
+
+let inactivityResetTimer = null;
+function resetInactivityCountdown() {
+    clearTimeout(inactivityResetTimer);
+    const seconds = Number(storeSettings?.inactivityResetSeconds || 0);
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
+    const screen = document.getElementById('startScreen');
+    if (!screen || screen.style.display !== 'none') return;
+    inactivityResetTimer = setTimeout(() => {
+        const startEl = document.getElementById('startScreen');
+        if (!startEl || startEl.style.display !== 'none') return;
+        document.querySelectorAll('.weight-modal.show, .payment-modal.show, .receipt-modal.show, .barcode-modal.show').forEach(m => m.classList.remove('show'));
+        showStartScreen();
+    }, seconds * 1000);
+}
+
+function setupInactivityResetTimer() {
+    if (!window.__scsInactivityBound) {
+        window.__scsInactivityBound = true;
+        for (const evt of ['pointerdown', 'keydown', 'touchstart', 'click']) {
+            document.addEventListener(evt, resetInactivityCountdown, { passive: true });
+        }
+    }
+    resetInactivityCountdown();
 }
 
 // --- Start Screen Logic ---
@@ -615,6 +641,7 @@ function hideStartScreen() {
         setTimeout(() => {
             screen.style.display = 'none';
             barcodeInput.focus();
+            resetInactivityCountdown();
         }, 500);
     }
 }

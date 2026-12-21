@@ -27,3 +27,7 @@ src/bootstrap-5.3.5/
 src/images/main_background.png
 artifacts/
 docs/RELEASE-PROCESS.md
+docs/playpos-*
+docs/PROTOTYPE-*
+docs/prototype-*
+packaging/plymouth-playpos/
