@@ -588,6 +588,8 @@ async function loadSettings() {
             document.getElementById('startStoreLogo').src = logoUrl;
             document.getElementById('mainStoreLogo').src = logoUrl;
             document.getElementById('receiptStoreLogo').src = logoUrl;
+            const bootLogo = document.getElementById('posBootLogo');
+            if (bootLogo) bootLogo.src = logoUrl;
         }
         if (storeSettings.storeName) {
             document.getElementById('startWelcomeMessage').textContent = `Zapraszamy do ${storeSettings.storeName}`;
@@ -598,6 +600,12 @@ async function loadSettings() {
                 ${escapeHtml(storeSettings.address || '')}<br>
                 NIP: ${escapeHtml(storeSettings.nip || '')}</p>
             `;
+        }
+        if (!window.__posBootStarted) {
+            window.__posBootStarted = true;
+            if (storeSettings.bootloader?.posEnabled) {
+                runPosBootSequence(storeSettings.bootloader);
+            }
         }
         setupInactivityResetTimer();
     } catch (err) {
@@ -618,6 +626,47 @@ function resetInactivityCountdown() {
         document.querySelectorAll('.weight-modal.show, .payment-modal.show, .receipt-modal.show, .barcode-modal.show').forEach(m => m.classList.remove('show'));
         showStartScreen();
     }, seconds * 1000);
+}
+
+function runPosBootSequence(cfg) {
+    const bootEl = document.getElementById('posBootScreen');
+    if (!bootEl) return;
+    const titleEl = document.getElementById('posBootTitle');
+    const subEl = document.getElementById('posBootSubtitle');
+    const stepsEl = document.getElementById('posBootSteps');
+    const barEl = document.getElementById('posBootBar');
+
+    if (titleEl) titleEl.textContent = (cfg?.posTitle || storeSettings?.storeName || 'Self Checkout OS').trim();
+    if (subEl) subEl.textContent = (cfg?.posSubtitle || 'Inicjalizacja stanowiska kasowego…').trim();
+
+    const duration = Math.max(800, Math.min(15000, Number(cfg?.posDurationMs) || 2500));
+    const lines = [
+        '▸ Ładowanie konfiguracji sklepu i motywów... OK',
+        '▸ Synchronizacja bazy produktów i promocji... OK',
+        `▸ Kanał stanowiska ${escapeHtml(POS_ID)} oraz audio... GOTOWY`,
+        '★ System kasowy gotowy do pracy!'
+    ];
+    bootEl.classList.remove('hidden');
+    bootEl.style.display = 'flex';
+    if (stepsEl) stepsEl.innerHTML = `<div>${lines[0]}</div>`;
+    if (barEl) barEl.style.width = '20%';
+
+    setTimeout(() => {
+        if (stepsEl) stepsEl.innerHTML += `<div>${lines[1]}</div>`;
+        if (barEl) barEl.style.width = '55%';
+    }, Math.round(duration * 0.28));
+    setTimeout(() => {
+        if (stepsEl) stepsEl.innerHTML += `<div>${lines[2]}</div>`;
+        if (barEl) barEl.style.width = '86%';
+    }, Math.round(duration * 0.62));
+    setTimeout(() => {
+        if (stepsEl) stepsEl.innerHTML += `<div style="color:#facc15">${lines[3]}</div>`;
+        if (barEl) barEl.style.width = '100%';
+    }, Math.round(duration * 0.88));
+    setTimeout(() => {
+        bootEl.classList.add('hidden');
+        setTimeout(() => { bootEl.style.display = 'none'; }, 420);
+    }, duration);
 }
 
 function setupInactivityResetTimer() {

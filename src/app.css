@@ -13,6 +13,73 @@ body {
     overflow-y: auto;
 }
 
+/* Bootloader kasy POS */
+.pos-boot-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    background: #0f172a;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    transition: opacity 0.4s ease;
+}
+.pos-boot-screen.hidden { opacity: 0; pointer-events: none; }
+.pos-boot-card {
+    width: min(520px, 92vw);
+    background: #111827;
+    border: 1px solid #334155;
+    border-radius: 20px;
+    padding: 32px 30px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    text-align: center;
+}
+.pos-boot-logo {
+    height: 64px;
+    width: auto;
+    margin-bottom: 14px;
+    object-fit: contain;
+}
+.pos-boot-card h2 {
+    margin: 0 0 4px;
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+.pos-boot-sub {
+    color: #94a3b8;
+    font-size: 0.9rem;
+    margin-bottom: 18px;
+}
+.pos-boot-steps {
+    text-align: left;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.65;
+    color: #4ade80;
+    background: #020617;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+    padding: 12px 14px;
+    min-height: 104px;
+    margin-bottom: 16px;
+}
+.pos-boot-track {
+    width: 100%;
+    height: 8px;
+    background: #1e293b;
+    border-radius: 999px;
+    overflow: hidden;
+}
+.pos-boot-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #059669, #38bdf8);
+    transition: width 0.35s ease;
+}
+
 /* Ekran Startowy */
 .start-screen {
     position: fixed;

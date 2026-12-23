@@ -10,6 +10,17 @@
     <script>if (window.SCSTheme) window.SCSTheme.initTheme('pos');</script>
 </head>
 <body>
+    <!-- Ekran bootloadera kasy POS (konfigurowalny w Panelu Admina) -->
+    <div id="posBootScreen" class="pos-boot-screen" style="display:none;">
+        <div class="pos-boot-card">
+            <img src="./assets/self-checkout.svg" alt="Logo" id="posBootLogo" class="pos-boot-logo">
+            <h2 id="posBootTitle">Self Checkout OS</h2>
+            <p id="posBootSubtitle" class="pos-boot-sub">Inicjalizacja stanowiska kasowego…</p>
+            <div class="pos-boot-steps" id="posBootSteps"></div>
+            <div class="pos-boot-track"><div class="pos-boot-fill" id="posBootBar"></div></div>
+        </div>
+    </div>
+
     <!-- Ekran Startowy -->
     <div id="startScreen" class="start-screen" onclick="hideStartScreen()">
         <!-- Reklama jako tło ekranu powitalnego (HUB-348) -->

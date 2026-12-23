@@ -871,6 +871,16 @@
                 const res = await fetch('/api/settings', { cache: 'no-store' });
                 if (!res.ok) return;
                 const settings = await res.json();
+                if (settings?.bootloader && typeof settings.bootloader === 'object') {
+                    const b = settings.bootloader;
+                    terminalBootCfg = {
+                        enabled: b.terminalEnabled !== false,
+                        durationMs: Number(b.terminalDurationMs) || 8500,
+                        brand: String(b.terminalBrand || 'hubpay').trim(),
+                        egg: String(b.terminalEgg || '').trim()
+                    };
+                    try { localStorage.setItem('scs_terminal_boot_cfg', JSON.stringify(terminalBootCfg)); } catch {}
+                }
                 if (settings?.terminalModel && TERMINAL_MODELS[settings.terminalModel]) {
                     applyTerminalModel(settings.terminalModel, true);
                 }
@@ -1043,23 +1053,38 @@
             }
         }, 1000);
 
+        let terminalBootCfg = (() => {
+            try {
+                const cached = JSON.parse(localStorage.getItem('scs_terminal_boot_cfg') || 'null');
+                if (cached && typeof cached === 'object') return cached;
+            } catch {}
+            return { enabled: true, durationMs: 8500, brand: 'hubpay', egg: '' };
+        })();
+
         let bootStep = 1;
         let bootTimers = [];
-        function runBootSequence() {
+        function runBootSequence(force = false) {
             bootTimers.forEach(t => clearTimeout(t));
             bootTimers = [];
+            if (!force && terminalBootCfg.enabled === false) {
+                phase = activeRequest ? (activeRequest.method === 'BLIK' ? 'BLIK_CODE' : 'WAIT_CARD') : 'IDLE';
+                renderScreen();
+                return;
+            }
+            const dur = Math.max(1500, Math.min(15000, Number(terminalBootCfg.durationMs) || 8500));
+            if (terminalBootCfg.egg) bootEggLine = String(terminalBootCfg.egg).trim();
             phase = 'BOOT';
             bootStep = 1;
             renderScreen();
-            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 2; renderScreen(); } }, 2200));
-            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 3; renderScreen(); } }, 4800));
-            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 4; renderScreen(); } }, 7400));
+            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 2; renderScreen(); } }, Math.round(dur * 0.22)));
+            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 3; renderScreen(); } }, Math.round(dur * 0.48)));
+            bootTimers.push(setTimeout(() => { if (phase === 'BOOT') { bootStep = 4; renderScreen(); } }, Math.round(dur * 0.74)));
             bootTimers.push(setTimeout(() => {
                 if (phase === 'BOOT') {
                     phase = activeRequest ? (activeRequest.method === 'BLIK' ? 'BLIK_CODE' : 'WAIT_CARD') : 'IDLE';
                     renderScreen();
                 }
-            }, 10000));
+            }, dur));
         }
 
         function startTerminalUpdate(targetVersion) {
@@ -1118,12 +1143,14 @@
                     `▸ Kanał BLIK i połączenie z ${escapeHtml(posId)}: <span class="boot-dim">GOTOWY</span>`,
                     `★ ${escapeHtml(bootEggLine)}`
                 ];
+                const modelLabel = TERMINAL_MODELS[currentTerminalModel]?.label || 'Desk/700';
+                const bootBrand = String(terminalBootCfg.brand || 'hubpay').trim() || 'hubpay';
                 const existingBoot = body.querySelector('.boot-screen');
                 if (!existingBoot) {
                     body.innerHTML = `
                         <div class="boot-screen">
                             <div class="boot-header">
-                                <strong>HUBPAY DESK/700 · OS v${escapeHtml(terminalVersion)}</strong>
+                                <strong>${escapeHtml(bootBrand.toUpperCase())} ${escapeHtml(modelLabel.toUpperCase())} · OS v${escapeHtml(terminalVersion)}</strong>
                                 <span class="boot-dim" id="bootPct">${pct}%</span>
                             </div>
                             <div class="boot-lines" id="bootLines">
@@ -1214,7 +1241,7 @@
                             <button type="button" class="diag-btn" onclick="openDiagMenu('hwtest')"><span class="diag-key">2</span> Test sprzętu</button>
                             <button type="button" class="diag-btn" onclick="openDiagMenu('network')"><span class="diag-key">3</span> Sieć i kasa</button>
                             <button type="button" class="diag-btn" onclick="startTerminalUpdate()"><span class="diag-key">4</span> Aktualizacja</button>
-                            <button type="button" class="diag-btn" style="grid-column:span 2" onclick="runBootSequence()"><span class="diag-key">5</span> Restart terminala</button>
+                            <button type="button" class="diag-btn" style="grid-column:span 2" onclick="runBootSequence(true)"><span class="diag-key">5</span> Restart terminala</button>
                         </div>`;
                 }
                 const backBtn = diagPage === 'menu'
@@ -1450,7 +1477,7 @@
                     if (digit === '2') { openDiagMenu('hwtest'); return; }
                     if (digit === '3') { openDiagMenu('network'); return; }
                     if (digit === '4') { startTerminalUpdate(); return; }
-                    if (digit === '5') { runBootSequence(); return; }
+                    if (digit === '5') { runBootSequence(true); return; }
                 } else if (diagPage === 'hwtest') {
                     renderScreen();
                 }

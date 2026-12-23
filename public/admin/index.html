@@ -706,6 +706,62 @@
                                 </div>
                             </div>
 
+                            <div class="mt-4 pt-3 border-top">
+                                <h5 class="mb-1">Ekran startowy / Bootloader (POS i Terminal)</h5>
+                                <div class="form-text mb-3">Konfigurowalny ekran uruchamiania wyświetlanego systemu na kasie samoobsługowej oraz terminalu płatniczym.</div>
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <div class="p-3 rounded border" style="background: var(--scs-surface-alt);">
+                                            <div class="form-check form-switch mb-2">
+                                                <input class="form-check-input" type="checkbox" id="settingBootPosEnabled">
+                                                <label class="form-check-label fw-semibold" for="settingBootPosEnabled">Bootloader na kasie POS</label>
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small mb-1" for="settingBootPosDurationMs">Czas trwania (POS)</label>
+                                                <select class="form-select form-select-sm" id="settingBootPosDurationMs">
+                                                    <option value="1500">Szybki (1,5 s)</option>
+                                                    <option value="2500" selected>Standardowy (2,5 s)</option>
+                                                    <option value="4000">Pełny (4 s)</option>
+                                                    <option value="6000">Pokazowy (6 s)</option>
+                                                </select>
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small mb-1" for="settingBootPosTitle">Tytuł na ekranie startowym POS</label>
+                                                <input type="text" class="form-control form-control-sm" id="settingBootPosTitle" placeholder="Self Checkout OS">
+                                            </div>
+                                            <div>
+                                                <label class="form-label small mb-1" for="settingBootPosSubtitle">Podtytuł</label>
+                                                <input type="text" class="form-control form-control-sm" id="settingBootPosSubtitle" placeholder="Inicjalizacja stanowiska kasowego…">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="p-3 rounded border" style="background: var(--scs-surface-alt);">
+                                            <div class="form-check form-switch mb-2">
+                                                <input class="form-check-input" type="checkbox" id="settingBootTermEnabled" checked>
+                                                <label class="form-check-label fw-semibold" for="settingBootTermEnabled">Bootloader na terminalu</label>
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small mb-1" for="settingBootTermDurationMs">Czas trwania (Terminal)</label>
+                                                <select class="form-select form-select-sm" id="settingBootTermDurationMs">
+                                                    <option value="2500">Szybki (2,5 s)</option>
+                                                    <option value="5000">Średni (5 s)</option>
+                                                    <option value="8500" selected>Realistyczny (8,5 s)</option>
+                                                </select>
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small mb-1" for="settingBootTermBrand">Nazwa systemu (nagłówek)</label>
+                                                <input type="text" class="form-control form-control-sm" id="settingBootTermBrand" placeholder="hubpay">
+                                            </div>
+                                            <div>
+                                                <label class="form-label small mb-1" for="settingBootTermEgg">Własny komunikat końcowy (opcjonalnie)</label>
+                                                <input type="text" class="form-control form-control-sm" id="settingBootTermEgg" placeholder="Pusty = losowy easter egg">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="mt-4">
                                 <button type="button" class="btn btn-success p-3 w-100" onclick="saveSettings('Wygląd i motywy zapisane!')">💾 ZAPISZ WYGLĄD I MOTYWY</button>
                             </div>
@@ -3118,6 +3174,15 @@ npm start</code></pre>
                     document.getElementById('settingThemeAdmin').value = themesCfg.admin || 'classic';
                     document.getElementById('settingThemeTerminal').value = themesCfg.terminal || 'classic';
                     document.getElementById('settingTerminalModel').value = data.terminalModel || 'desk-700';
+                    const bootCfg = data.bootloader && typeof data.bootloader === 'object' ? data.bootloader : {};
+                    document.getElementById('settingBootPosEnabled').checked = bootCfg.posEnabled === true;
+                    document.getElementById('settingBootPosDurationMs').value = String(bootCfg.posDurationMs || 2500);
+                    document.getElementById('settingBootPosTitle').value = bootCfg.posTitle || '';
+                    document.getElementById('settingBootPosSubtitle').value = bootCfg.posSubtitle || '';
+                    document.getElementById('settingBootTermEnabled').checked = bootCfg.terminalEnabled !== false;
+                    document.getElementById('settingBootTermDurationMs').value = String(bootCfg.terminalDurationMs || 8500);
+                    document.getElementById('settingBootTermBrand').value = bootCfg.terminalBrand || '';
+                    document.getElementById('settingBootTermEgg').value = bootCfg.terminalEgg || '';
                     const custom = themesCfg.custom && typeof themesCfg.custom === 'object' ? themesCfg.custom : {};
                     const hasCustom = !!(custom.primary || custom.bg || custom.surface || custom.text);
                     document.getElementById('settingThemeCustomEnabled').checked = hasCustom;
@@ -3368,6 +3433,16 @@ sudo firewall-cmd --reload</pre>
                     custom: readCustomThemeColors()
                 },
                 terminalModel: document.getElementById('settingTerminalModel').value || 'desk-700',
+                bootloader: {
+                    posEnabled: document.getElementById('settingBootPosEnabled').checked,
+                    posDurationMs: Number(document.getElementById('settingBootPosDurationMs').value || 2500),
+                    posTitle: document.getElementById('settingBootPosTitle').value.trim(),
+                    posSubtitle: document.getElementById('settingBootPosSubtitle').value.trim(),
+                    terminalEnabled: document.getElementById('settingBootTermEnabled').checked,
+                    terminalDurationMs: Number(document.getElementById('settingBootTermDurationMs').value || 8500),
+                    terminalBrand: document.getElementById('settingBootTermBrand').value.trim() || 'hubpay',
+                    terminalEgg: document.getElementById('settingBootTermEgg').value.trim()
+                },
                 logoPath: document.getElementById('currentLogoPreview').src.split('?')[0].replace(window.location.origin, '')
             };
         }
